@@ -1,0 +1,156 @@
+# ---------------------------------------------------------------------------
+# 51 · utilities — street lamp, power poles, overhead wires and the pylon sign
+# ---------------------------------------------------------------------------
+
+# --- the tall street lamp at the corner --------------------------------------------
+lamp_base = union([
+  CY(0.29, 0.20, -6.55, 0.27, 6.15, 14),
+  CY(0.145, 0.18, -6.55, 1.05, 6.15, 12)
+]) | mat("prop_concrete_dark", color=C_concrete_dark, roughness=0.86)
+
+lamp_pole = CY(0.11, 5.75, -6.55, 3.05, 6.15, 12)
+  | mat("prop_lamp_metal", color=(0.30, 0.33, 0.37), roughness=0.42, metallic=0.6)
+
+lamp_arm = union([
+  T(0.10, 0.10, 1.30, -6.55, 5.95, 6.78),
+  T(0.50, 0.16, 0.32, -6.55, 5.96, 7.55),
+  T(0.42, 0.08, 0.26, -6.55, 6.06, 7.55)
+]) | mat("prop_lamp_metal_dark", color=(0.16, 0.19, 0.23), roughness=0.45, metallic=0.5)
+
+lamp_glow = union([
+  T(0.38, 0.035, 0.24, -6.55, 5.87, 7.55),
+  SP(0.10, -6.55, 5.86, 7.55, 8)
+]) | mat("prop_lamp_glow", color=C_warm, roughness=0.4, emissive=C_warm, emissive_strength=4.5)
+
+lamp_banner = T(0.035, 0.66, 0.24, -6.37, 3.30, 6.15)
+  | mat("prop_teal", color=C_teal, roughness=0.55)
+lamp_banner_stripes = union([
+  T(0.03, 0.06, 0.17, -6.345, 3.55, 6.15),
+  T(0.03, 0.06, 0.17, -6.345, 3.05, 6.15),
+  T(0.03, 0.20, 0.06, -6.345, 3.34, 6.15)
+]) | mat("prop_cream", color=C_cream, roughness=0.6)
+
+# --- pole A : front-left -------------------------------------------------------------
+pole_a_body = union([
+  CY(0.20, 9.0, -8.55, 4.67, 5.90, 14),
+  CY(0.25, 0.20, -8.55, 0.27, 5.90, 14)
+]) | mat("prop_concrete", color=C_concrete, roughness=0.86)
+
+_a_rungs = [T(0.34, 0.025, 0.03, -8.55, 1.07 + i * 0.55, 6.05) for i in range(8)]
+pole_a_arms = union([
+  T(1.70, 0.11, 0.12, -8.55, 7.22, 5.90),
+  T(1.55, 0.10, 0.12, -8.55, 7.92, 5.90)
+] + _a_rungs) | mat("prop_metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.5)
+
+_a_ins = [
+  CY(0.045, 0.18, -9.18, 7.33, 5.90, 8), CY(0.045, 0.18, -8.55, 7.33, 5.90, 8), CY(0.045, 0.18, -7.92, 7.33, 5.90, 8),
+  CY(0.045, 0.18, -9.12, 8.03, 5.90, 8), CY(0.045, 0.18, -8.55, 8.03, 5.90, 8), CY(0.045, 0.18, -7.98, 8.03, 5.90, 8)
+]
+pole_a_insulators = union(_a_ins) | mat("prop_white", color=C_white, roughness=0.5)
+
+pole_a_transformer = union([
+  CY(0.36, 0.78, -8.53, 6.47, 5.88, 14),
+  CY(0.28, 0.12, -8.53, 6.91, 5.88, 14),
+  T(0.38, 0.50, 0.10, -8.55, 4.77, 6.08),
+  T(0.28, 0.30, 0.025, -8.55, 4.77, 6.145)
+]) | mat("prop_metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.5)
+
+pole_a_labels = union([
+  T(0.40, 0.10, 0.03, -8.55, 2.02, 6.07),
+  T(0.40, 0.10, 0.03, -8.55, 2.92, 6.07),
+  T(0.36, 0.35, 0.025, -8.55, 2.47, 6.08)
+]) | mat("prop_orange", color=C_orange, roughness=0.55)
+
+# --- pole B : rear service strip ------------------------------------------------------
+pole_b_body = union([
+  CY(0.15, 8.4, 6.20, 4.37, -9.60, 12),
+  CY(0.20, 0.18, 6.20, 0.26, -9.60, 12)
+]) | mat("prop_concrete", color=C_concrete, roughness=0.86)
+
+pole_b_arms = union([
+  T(1.40, 0.10, 0.10, 6.20, 7.17, -9.60),
+  T(1.20, 0.10, 0.10, 6.20, 7.72, -9.60)
+]) | mat("prop_metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.5)
+
+_b_ins = [
+  CY(0.04, 0.16, 5.68, 7.27, -9.60, 8), CY(0.04, 0.16, 6.20, 7.27, -9.60, 8), CY(0.04, 0.16, 6.72, 7.27, -9.60, 8),
+  CY(0.04, 0.15, 5.78, 7.80, -9.60, 8), CY(0.04, 0.15, 6.20, 7.80, -9.60, 8), CY(0.04, 0.15, 6.62, 7.80, -9.60, 8)
+]
+pole_b_insulators = union(_b_ins) | mat("prop_white", color=C_white, roughness=0.5)
+
+pole_b_transformer = union([
+  CY(0.26, 0.62, 6.25, 6.32, -9.57, 14),
+  CY(0.20, 0.10, 6.25, 6.68, -9.57, 14)
+]) | mat("prop_metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.5)
+
+# --- sagging overhead wires ------------------------------------------------------------
+def sagwire(ax, ay, az, bx, by, bz, sag, r) = tube([
+  (ax + (bx - ax) * i / 8, ay + (by - ay) * i / 8, az + (bz - az) * i / 8 - sag * 4 * (i / 8) * (1 - i / 8))
+  for i in range(9)
+], r=r)
+
+wire_01 = sagwire(-8.55, -5.90, 8.32, 6.20, 9.60, 7.82, 1.05, 0.023)
+wire_02 = sagwire(-8.55, -5.90, 8.52, 6.20, 9.60, 7.99, 1.17, 0.023)
+wire_03 = sagwire(-8.55, -5.90, 8.72, 6.20, 9.60, 8.16, 1.29, 0.023)
+wire_04 = sagwire(-8.55, -5.90, 8.92, 6.20, 9.60, 8.33, 1.41, 0.023)
+wire_05 = sagwire(-8.55, -5.90, 8.12, -7.05, 2.30, 6.07, 0.55, 0.018)
+wire_06 = sagwire(-8.55, -5.90, 8.72, -7.05, 2.30, 6.52, 0.48, 0.018)
+wire_07 = sagwire(6.20, 9.60, 7.97, 4.35, 4.50, 4.79, 0.62, 0.016)
+wire_08 = sagwire(-8.55, -5.90, 7.87, -6.25, -0.72, 4.51, 0.90, 0.016)
+
+# --- pylon sign at the corner (both faces light up) -----------------------------------
+pylon_base = union([
+  T(0.92, 0.24, 0.92, 5.82, 0.29, 5.06),
+  T(0.80, 0.07, 0.80, 5.82, 0.44, 5.06)
+]) | mat("prop_concrete_dark", color=C_concrete_dark, roughness=0.86)
+
+pylon_pole = CY(0.12, 2.5, 5.82, 1.67, 5.06, 12)
+  | mat("prop_metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.5)
+
+pylon_body = union([
+  T(1.78, 3.62, 0.25, 5.82, 4.22, 5.06),
+  T(1.90, 0.12, 0.34, 5.82, 6.09, 5.06),
+  T(1.90, 0.10, 0.34, 5.82, 2.37, 5.06),
+  T(1.12, 0.78, 0.20, 5.82, 1.42, 5.06)
+]) | mat("prop_teal_dark", color=C_teal_dark, roughness=0.5)
+
+pylon_face_front = T(1.66, 3.50, 0.02, 5.82, 4.22, 5.195)
+  | mat("prop_sign_face", color=C_sign_face, roughness=0.5, emissive=(0.55, 0.50, 0.36), emissive_strength=0.75)
+pylon_face_back = T(1.66, 3.50, 0.02, 5.82, 4.22, 4.925)
+  | mat("prop_sign_face", color=C_sign_face, roughness=0.5, emissive=(0.55, 0.50, 0.36), emissive_strength=0.75)
+
+pylon_text = union([
+  text3d("HOSHI MART", height=0.185, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 5.50),
+  text3d("24H", height=0.62, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 4.70),
+  text3d("OPEN 24 HOURS", height=0.10, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 4.10),
+  text3d("ATM", height=0.20, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 3.62),
+  text3d("P", height=0.42, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 3.06),
+  text3d("HOSHI MART", height=0.185, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 5.50),
+  text3d("24H", height=0.62, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 4.70),
+  text3d("OPEN 24 HOURS", height=0.10, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 4.10),
+  text3d("ATM", height=0.20, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 3.62),
+  text3d("P", height=0.42, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 3.06)
+]) | mat("prop_sign_ink", color=C_teal_dark, roughness=0.5)
+
+pylon_orange_text = union([
+  text3d("24H", height=0.62, depth=0.03) | rot(90, 0, 0) | move(5.82, -5.235, 4.70),
+  text3d("24H", height=0.62, depth=0.03) | rot(90, 0, 180) | move(5.82, -4.885, 4.70),
+  text3d("P", height=0.42, depth=0.03) | rot(90, 0, 0) | move(5.82, -5.235, 3.06),
+  text3d("P", height=0.42, depth=0.03) | rot(90, 0, 180) | move(5.82, -4.885, 3.06)
+]) | mat("prop_sign_orange", color=C_orange, roughness=0.5, emissive=(0.45, 0.22, 0.05), emissive_strength=0.4)
+
+pylon_lower_panel = T(1.02, 0.60, 0.02, 5.82, 1.42, 5.165)
+  | mat("prop_teal", color=C_teal, roughness=0.5, emissive=(0.02, 0.10, 0.11), emissive_strength=0.4)
+pylon_lower_text = text3d("STATION", height=0.15, depth=0.025)
+  | rot(90, 0, 0) | move(5.82, -5.195, 1.42)
+  | mat("prop_cream", color=C_cream, roughness=0.6)
+
+group("props/lamp", ["lamp_base", "lamp_pole", "lamp_arm", "lamp_glow", "lamp_banner", "lamp_banner_stripes"])
+group("props/utility", [
+  "pole_a_body", "pole_a_arms", "pole_a_insulators", "pole_a_transformer", "pole_a_labels",
+  "pole_b_body", "pole_b_arms", "pole_b_insulators", "pole_b_transformer"
+])
+group("props/pylon", [
+  "pylon_base", "pylon_pole", "pylon_body", "pylon_face_front", "pylon_face_back",
+  "pylon_text", "pylon_orange_text", "pylon_lower_panel", "pylon_lower_text"
+])

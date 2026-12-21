@@ -1,80 +1,149 @@
-# 雨夜のコンビニ — Rainy Corner
+# 雨夜のコンビニ — Rainy Corner · Sculta Edition
 
-A self-contained Three.js diorama of a Japanese convenience-store street corner on a rainy night.
+![雨夜便利店街角](docs/screenshot-corner.png)
 
-## Open
+用 **Sculta-Pipe** 从零重建的雨夜日本便利店街角。模型不再是手写的 4000 行 Three.js 几何代码，而是 9 个可读、可参数化的 `.sculta` 模块：Sculta 负责全部几何、布尔、材质与立体字，严格通过水密性校验后导出为一份 GLB 场景；Three.js 只负责把它点亮。
 
-Open `rainy-convenience-store.html` directly in a desktop browser. It is a single offline file: Three.js, OrbitControls, textures, shaders, and the scene code are all embedded.
-
-## Interaction
-
-### Diorama view
-- Drag: free 360° horizontal and 360° vertical orbit (including underside views)
-- Mouse wheel / pinch: zoom in and out
-- Interacting during the opening animation immediately hands camera control to you
-- `R`: replay the building assembly animation
-
-### First-person store visit
-- Press `F` or double-click the scene to walk through the automatic doors into the store
-- Move: `WASD` or arrow keys, hold `Shift` to walk faster
-- Look: mouse (pointer lock), or click-and-drag if pointer lock is unavailable
-- Press `F` or `Esc` to leave first-person mode and return to the diorama view
-
-There is no on-screen UI. The opening animation assembles the square display base, pavement, store shell, interior, signage, rain, and street furniture in staged layers.
-
-## Build from source
-
-The source version is served by any static HTTP server from this folder.
-
-```powershell
-python server.py
-# then open http://127.0.0.1:8123/index.html
-```
-
-Rebuild the single-file version:
-
-```powershell
-python build_single.py
-```
-
-# 雨夜便利店 — Rainy Corner
-
-一个自包含的 Three.js 微缩场景，呈现雨夜中的日本便利店街角。
+- **287 个命名实体零件**（全部 `WT=ok NM=0 B=0`，严苛模式校验通过）、**430 个实例**、约 **97,000 三角面**（含 430 个实例）
+- 街角 / 正面 / 俯视三个机位，自动环绕、雨势切换、开场「组装」动画重播、全屏
+- 新的界面、新的运镜、程序化雨丝、体积感 bloom 与暖冷对照的夜景灯光
+- 所有导出一键重建：GLB、STL、3MF、STEP、SVG 蓝图、Sculta 预览图
 
 ## 打开
 
-直接在桌面浏览器中打开 `rainy-convenience-store.html`。这是一个独立的离线文件：Three.js、OrbitControls、纹理、着色器以及场景代码均已内嵌。
+**macOS：双击 [`start.command`](start.command)** —— 它会启动本地服务器并自动打开浏览器。终端窗口保持打开即服务器在运行，`Ctrl+C` 或关闭窗口即停止。
 
-## 交互
+也可以手动：
 
-### 微缩场景视图
-
-- 拖动：可自由进行 360° 水平旋转和 360° 垂直旋转（包括从下方查看）
-- 鼠标滚轮 / 双指捏合：放大和缩小
-- 在开场动画期间进行交互，会立即将相机控制权交给你
-- `R`：重新播放建筑组装动画
-
-### 第一人称进店体验
-
-- 按 `F` 或双击场景，即可穿过自动门进入店内
-- 移动：使用 `WASD` 或方向键，按住 `Shift` 可加快行走速度
-- 查看：使用鼠标（锁定指针），若无法锁定指针，则可通过点击并拖动来查看
-- 按 `F` 或 `Esc` 可退出第一人称模式，返回微缩场景视图
-
-界面上没有 UI。开场动画会分阶段逐层组装方形展示底座、路面、店铺外壳、内部、招牌、雨水和街道设施。
-
-## 从源代码构建
-
-源代码版本可通过本文件夹中的任意静态 HTTP 服务器提供。
-
-```powershell
-python server.py
-# 然后打开 http://127.0.0.1:8123/index.html
-```
+```bash
+python3 server.py
+# http://127.0.0.1:8123
 ```
 
-重新构建单文件版本：
+或者用任意静态服务器从项目根目录提供文件。浏览器禁止 `file://` 页面加载 ES Module 与本地 GLB，所以 `index.html` 不能直接双击打开。
 
-```powershell
-python build_single.py
+### 操作
+
+| 操作 | 说明 |
+| --- | --- |
+| 拖拽 | 环绕；滚轮 / 双指捏合缩放 |
+| 双击场景 | 回到街角机位 |
+| `1` `2` `3` | 街角 / 正面 / 俯视 |
+| 空格 | 开关自动环绕 |
+| `R` | 雨势：细雨 → 中雨 → 暴雨 |
+| `A` | 重播开场组装动画 |
+| `F` | 全屏 |
+
+底部控制条提供同样的按钮。手机竖屏下相机会自动拉远镜头，尽量把整块地台收进竖屏；`prefers-reduced-motion` 下停用自动环绕和开启动画。
+
+### URL 参数（方便截图和分享）
+
+| 参数 | 效果 |
+| --- | --- |
+| `?view=corner\|front\|top` | 初始机位 |
+| `?rain=0\|1\|2` | 初始雨量（细 / 中 / 暴） |
+| `?still=1` | 直接落到静止的街角画面（无开场运镜、无自动环绕、无组装动画） |
+| `?noanim=1` | 只跳过组装动画 |
+| `?ui=0` | 隐藏全部界面文字与控制条 |
+
+## 重新构建
+
+需要 [Sculta](https://github.com/wrong-nebula/sculta) 0.4.7（`sculta-3d` npm 包）。查看器本身不需要构建。
+
+```bash
+npm install -g sculta-3d@0.4.7   # 或者交给 build.py 通过 npx 自动使用
+python3 build.py
 ```
+
+`build.py` 做两件事：
+
+1. 把 `src/sculta/*.sculta` 按文件名顺序拼成 [`dist/rainy-corner.sculta`](dist/rainy-corner.sculta)（约 105 KB 的单文件模型源）。
+2. 调用  
+
+   ```bash
+   sculta eval --strict --scene \
+     --out dist/rainy-corner.glb --out dist/rainy-corner.stl \
+     --out dist/rainy-corner.3mf --out dist/rainy-corner.step \
+     --render dist/preview.png --draw dist/blueprint.svg --view iso --size 1600 \
+     dist/rainy-corner.sculta
+   ```
+
+一次约 1.3 秒，输出：
+
+| 文件 | 内容 |
+| --- | --- |
+| [`dist/rainy-corner.glb`](dist/rainy-corner.glb) | 查看器读取的 glTF 2.0 多节点场景（Y 轴向上，含 PBR 材质、实例与灯光用自发光） |
+| [`dist/rainy-corner.stl`](dist/rainy-corner.stl) | 合并网格，可直接切片打印 |
+| [`dist/rainy-corner.3mf`](dist/rainy-corner.3mf) | 保留零件划分的 3MF 场景 |
+| [`dist/rainy-corner.step`](dist/rainy-corner.step) | 解析 B-Rep 的 AP214 CAD 文件 |
+| [`dist/preview.png`](dist/preview.png) / [`dist/blueprint.svg`](dist/blueprint.svg) | Sculta 原生 iso 预览 / 1200×900 三视图蓝图 |
+
+想用别的 Sculta 可执行文件：`SCULTA_BIN=/path/to/sculta python3 build.py`。
+
+## 模型源
+
+`src/sculta/` 里是全部手写造型，Sculta-Pipe 语法、Z 轴向上（X 向东、Y 向南、Z 向上）：
+
+| 模块 | 内容 |
+| --- | --- |
+| [`00_palette.sculta`](src/sculta/00_palette.sculta) | 调色板、`T()` / `CY()` 坐标换算辅助函数、店铺包络常量 |
+| [`10_base.sculta`](src/sculta/10_base.sculta) | 展示底座、铭牌、地面基础 |
+| [`20_street.sculta`](src/sculta/20_street.sculta) | 路面、斑马线、路缘、人行道、停车位、井盖、水洼 |
+| [`30_store_shell.sculta`](src/sculta/30_store_shell.sculta) | 店体结构、招牌、雨棚、窗框、玻璃、屋面设备、正门 |
+| [`40_interior.sculta`](src/sculta/40_interior.sculta) | 吊顶灯带、货架、冷柜、岛柜、收银台、杂志架、ATM、悬挂牌、商品实例 |
+| [`50_props_a.sculta`](src/sculta/50_props_a.sculta) | 后方民宅、小巷、围墙、树篱 |
+| [`51_utilities.sculta`](src/sculta/51_utilities.sculta) | 电线杆、变压器、架空电线、路灯、立柱招牌 |
+| [`52_street_furniture.sculta`](src/sculta/52_street_furniture.sculta) | 自动贩卖机、公告栏、自行车、伞桶、垃圾箱、护栏、路牌、神棚… |
+| [`53_rear_details.sculta`](src/sculta/53_rear_details.sculta) | 店后门、后巷细节、空调外机、周转箱、摄像头等 |
+
+每个零件都用 `mat("name", color=..., metallic=..., roughness=..., emissive=...)` 赋 PBR 材质；玻璃用 `alpha` / `transmission`，灯箱和灯管带 `emissive`，查看器再叠加真实灯光与 bloom。商品通过 `inst()` 复用 58 个原型（`_pbox*`、`_pcan*` 等），所以 GLB 里只有 430 个轻量实例。
+
+常用检查：
+
+```bash
+sculta eval --strict --scene --json dist/rainy-corner.sculta > /tmp/report.json   # 逐零件水密性
+sculta lint --json dist/rainy-corner.sculta                                       # 接触/穿插检查
+sculta render --scene --view quad --out /tmp/quad.png dist/rainy-corner.sculta
+```
+
+
+## 查看器
+
+- [`index.html`](index.html) — 页面骨架、控制条、加载遮罩
+- [`src/viewer.js`](src/viewer.js) — 读取 GLB、相机与轨道控制、程序化雨、灯光、bloom 后处理、界面状态、开场组装动画
+- [`src/viewer.css`](src/viewer.css) — 深色玻璃质感界面、响应式、无 JS/加载态
+- [`vendor/three/`](vendor/three) — 本地化的 Three.js 0.170.0（来自 `node_modules/three`，MIT），用 import map 引 `three` 与 `three/addons/`
+
+场景读取 `dist/rainy-corner.glb`。查看器额外做的「雨夜」包装：ACES 色调映射、月亮/路灯/店内暖光的混合布光、Sculta 自发光材质配合 bloom、最多 2800 段程序化雨丝（三档 800 / 1600 / 2800）、晕影与胶片颗粒。开场动画会把 287 个零件按组（底座 → 街道 → 建筑 → 室内 → 道具 → 电线）依次升起拼好，再落回自适应自动环绕。
+
+## 目录
+
+```
+index.html              新查看器
+src/viewer.{js,css}     新查看器逻辑与样式
+src/sculta/             9 个 Sculta 模型模块（全部几何在此）
+dist/                   构建产物：GLB / STL / 3MF / STEP / SVG / PNG / 单文件 .sculta
+build.py                拼接 + Sculta 严格校验 + 全格式导出
+server.py               本地静态服务器（127.0.0.1:8123）
+docs/                   新查看器截图
+legacy/                 上一版手写 Three.js 实现与历史截图（仅存档）
+```
+
+上一版（4147 行 `main.js` 的「无界面 + 第一人称进店」版本）连同旧工具、旧截图一起归档在 [`legacy/`](legacy/README.md)。它仍可通过 `/legacy/viewer/` 或单文件 [`legacy/rainy-convenience-store.html`](legacy/rainy-convenience-store.html) 独立打开；新版查看器不再包含第一人称步行模式，专注微缩场景的展示与重播。
+
+---
+
+## English
+
+A rainy-night Japanese convenience-store corner rebuilt from scratch with the **Sculta-Pipe** polyhedral modeling language. Instead of ~4,000 lines of hand-typed Three.js geometry, the whole scene is nine readable, parametric `.sculta` modules (287 named solid parts, 430 instances, ~97k triangles, strict watertight validation). Sculta exports a GLB scene; Three.js only lights it.
+
+```bash
+python3 server.py               # http://127.0.0.1:8123
+python3 build.py               # rebuild all exports with Sculta 0.4.7
+```
+
+- **Controls:** drag to orbit, wheel/pinch to zoom, double-click to reset; `1/2/3` corner/front/top views; `Space` auto-orbit; `R` rain level; `A` replay the assembly intro; `F` fullscreen.
+- **URL params:** `?view=corner|front|top`, `?rain=0|1|2`, `?still=1`, `?noanim=1`, `?ui=0`.
+- **Rebuild:** `build.py` bundles `src/sculta/*.sculta` into `dist/rainy-corner.sculta` and runs one strict `sculta eval --scene` pass that writes GLB, STL, 3MF, STEP, `preview.png` and `blueprint.svg` (about 1.3 s). Set `SCULTA_BIN` to use a specific Sculta binary, otherwise the script uses `sculta` from `PATH` or falls back to `npx sculta-3d@0.4.7`.
+- **Viewer:** [`src/viewer.js`](src/viewer.js) loads `dist/rainy-corner.glb`, adds procedural rain, warm/cool night lighting, bloom, a staged part-by-part assembly intro, responsive framing and a reduced-motion mode. Three.js r170 is vendored under `vendor/three/` (MIT) and wired with an import map.
+- **Legacy:** the previous first-person Three.js version and its tools/screenshots are archived under [`legacy/`](legacy/README.md). The new viewer has no first-person walking mode.

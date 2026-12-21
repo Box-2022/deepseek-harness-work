@@ -1,0 +1,395 @@
+# ---------------------------------------------------------------------------
+# 52 · street furniture — vending machines, notice board, bicycles, bins,
+#       guardrail, street signs, the big street tree and small details
+# ---------------------------------------------------------------------------
+
+# ===========================================================================
+#  vending machines — two lit cabinets beside the right-hand wall
+# ===========================================================================
+vend_red_body = union([
+  T(0.86, 1.88, 0.88, 4.90, 1.11, -4.10),
+  T(0.80, 0.14, 0.82, 4.90, 2.08, -4.10),
+  T(0.86, 0.16, 0.88, 4.90, 0.26, -4.10),
+  T(0.06, 1.74, 0.80, 5.34, 1.14, -4.10),
+  T(0.08, 0.18, 0.82, 5.37, 1.92, -4.10),
+  T(0.09, 0.08, 0.17, 5.39, 1.12, -4.36)
+]) | mat("prop_vend_red", color=(0.72, 0.25, 0.28), roughness=0.5, metallic=0.2)
+
+vend_blue_body = union([
+  T(0.86, 1.88, 0.88, 4.90, 1.11, -3.02),
+  T(0.80, 0.14, 0.82, 4.90, 2.08, -3.02),
+  T(0.86, 0.16, 0.88, 4.90, 0.26, -3.02),
+  T(0.06, 1.74, 0.80, 5.34, 1.14, -3.02),
+  T(0.08, 0.18, 0.82, 5.37, 1.92, -3.02),
+  T(0.09, 0.08, 0.17, 5.39, 1.12, -3.28)
+]) | mat("prop_vend_blue", color=(0.18, 0.43, 0.62), roughness=0.5, metallic=0.2)
+
+vend_screens = union([
+  T(0.02, 1.50, 0.74, 5.375, 1.16, -4.10),
+  T(0.02, 1.50, 0.74, 5.375, 1.16, -3.02)
+]) | mat("prop_vend_screen", color=(0.85, 0.92, 0.96), roughness=0.3, emissive=(0.62, 0.78, 0.92), emissive_strength=1.4)
+
+vend_glow_bars = union([
+  T(0.02, 0.04, 0.78, 5.39, 1.88, -4.10),
+  T(0.02, 0.04, 0.78, 5.39, 1.88, -3.02),
+  T(0.02, 0.06, 0.70, 5.39, 0.46, -4.10),
+  T(0.02, 0.06, 0.70, 5.39, 0.46, -3.02)
+]) | mat("prop_vend_bar", color=(1.0, 0.95, 0.84), roughness=0.4, emissive=(1.0, 0.84, 0.58), emissive_strength=3.5)
+
+# little rows of stock behind the glass
+_vend_items_a = [T(0.022, 0.17, 0.10, 5.40, 0.600, -4.335), T(0.022, 0.17, 0.10, 5.40, 0.600, -4.100), T(0.022, 0.17, 0.10, 5.40, 0.600, -3.865), T(0.022, 0.17, 0.10, 5.40, 0.835, -4.335), T(0.022, 0.17, 0.10, 5.40, 0.835, -4.100), T(0.022, 0.17, 0.10, 5.40, 0.835, -3.865), T(0.022, 0.17, 0.10, 5.40, 1.070, -4.335), T(0.022, 0.17, 0.10, 5.40, 1.070, -4.100), T(0.022, 0.17, 0.10, 5.40, 1.070, -3.865), T(0.022, 0.17, 0.10, 5.40, 1.305, -4.335), T(0.022, 0.17, 0.10, 5.40, 1.305, -4.100), T(0.022, 0.17, 0.10, 5.40, 1.305, -3.865)]
+_vend_items_b = [T(0.022, 0.17, 0.10, 5.40, 0.600, -3.255), T(0.022, 0.17, 0.10, 5.40, 0.600, -3.020), T(0.022, 0.17, 0.10, 5.40, 0.600, -2.785), T(0.022, 0.17, 0.10, 5.40, 0.835, -3.255), T(0.022, 0.17, 0.10, 5.40, 0.835, -3.020), T(0.022, 0.17, 0.10, 5.40, 0.835, -2.785), T(0.022, 0.17, 0.10, 5.40, 1.070, -3.255), T(0.022, 0.17, 0.10, 5.40, 1.070, -3.020), T(0.022, 0.17, 0.10, 5.40, 1.070, -2.785), T(0.022, 0.17, 0.10, 5.40, 1.305, -3.255), T(0.022, 0.17, 0.10, 5.40, 1.305, -3.020), T(0.022, 0.17, 0.10, 5.40, 1.305, -2.785)]
+vend_items = union(_vend_items_a + _vend_items_b)
+  | mat("prop_vend_items", color=(0.95, 0.90, 0.76), roughness=0.55, emissive=(0.95, 0.86, 0.66), emissive_strength=0.9)
+
+_vend_tint = [
+  T(0.024, 0.08, 0.10, 5.405, 0.66, -4.34), T(0.024, 0.08, 0.10, 5.405, 0.90, -4.16), T(0.024, 0.08, 0.10, 5.405, 1.13, -4.34),
+  T(0.024, 0.08, 0.10, 5.405, 1.36, -4.16), T(0.024, 0.08, 0.10, 5.405, 0.66, -3.26), T(0.024, 0.08, 0.10, 5.405, 0.90, -3.08),
+  T(0.024, 0.08, 0.10, 5.405, 1.13, -3.26), T(0.024, 0.08, 0.10, 5.405, 1.36, -3.08)
+]
+vend_tints = union(_vend_tint) | mat("prop_vend_tint", color=(0.88, 0.33, 0.35), roughness=0.5, emissive=(0.75, 0.25, 0.22), emissive_strength=0.9)
+
+vend_labels = union([
+  text3d("DRINKS", height=0.13, depth=0.02) | rot(90, 0, 90) | move(5.395, 4.10, 1.94),
+  text3d("DRINKS", height=0.13, depth=0.02) | rot(90, 0, 90) | move(5.395, 3.02, 1.94)
+]) | mat("prop_vend_label", color=(0.98, 0.97, 0.92), roughness=0.4, emissive=(0.9, 0.85, 0.7), emissive_strength=0.7)
+
+recycle_bin = union([
+  CY(0.27, 0.80, 5.05, 0.57, -2.35, 14),
+  CY(0.28, 0.08, 5.05, 1.00, -2.35, 14),
+  T(0.28, 0.16, 0.02, 5.05, 0.69, -2.63)
+]) | mat("prop_teal", color=C_teal, roughness=0.55)
+
+# ===========================================================================
+#  notice board — wooden village board with paper notices
+# ===========================================================================
+notice_posts = union([
+  T(0.10, 2.05, 0.10, -8.47, 1.19, 2.20),
+  T(0.10, 2.05, 0.10, -6.97, 1.19, 2.20),
+  T(1.80, 1.18, 0.08, -7.72, 1.47, 2.20),
+  T(2.00, 0.10, 0.50, -7.72, 2.23, 2.23)
+]) | mat("prop_wood", color=C_wood, roughness=0.66)
+
+notice_header = union([
+  T(1.70, 0.18, 0.04, -7.72, 2.15, 2.24),
+  T(1.58, 0.94, 0.02, -7.72, 1.46, 2.25)
+]) | mat("prop_teal", color=C_teal, roughness=0.55)
+
+notice_header_text = text3d("NOTICE", height=0.105, depth=0.02)
+  | rot(90, 0, 0) | move(-7.72, -2.275, 2.15)
+  | mat("prop_cream", color=C_cream, roughness=0.6)
+
+_notice_papers = [
+  T(0.44, 0.48, 0.015, -8.26, 1.73, 2.272), T(0.46, 0.42, 0.015, -7.74, 1.70, 2.273),
+  T(0.40, 0.40, 0.015, -8.16, 1.25, 2.272), T(0.44, 0.44, 0.015, -7.66, 1.26, 2.273),
+  T(0.28, 0.30, 0.015, -7.16, 1.45, 2.272)
+]
+notice_papers = union(_notice_papers)
+  | mat("prop_paper", color=(0.93, 0.88, 0.76), roughness=0.72, emissive=(0.3, 0.26, 0.17), emissive_strength=0.25)
+
+_notice_ink = [
+  T(0.28, 0.05, 0.01, -8.26, 1.88, 2.283), T(0.28, 0.05, 0.01, -7.74, 1.84, 2.284),
+  T(0.24, 0.05, 0.01, -8.16, 1.37, 2.283), T(0.28, 0.05, 0.01, -7.66, 1.38, 2.284),
+  T(0.24, 0.04, 0.02, -8.26, 1.76, 2.286), T(0.24, 0.04, 0.02, -7.74, 1.72, 2.286)
+]
+notice_ink = union(_notice_ink)
+  | mat("prop_ink", color=(0.56, 0.32, 0.22), roughness=0.7)
+
+notice_lamp = union([
+  T(0.18, 0.12, 0.18, -7.72, 2.47, 2.32),
+  CY(0.055, 0.12, -7.72, 2.39, 2.36, 8)
+]) | mat("prop_metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.5)
+notice_lamp_glow = CY(0.055, 0.02, -7.72, 2.33, 2.36, 8)
+  | mat("prop_warm_glow", color=C_warm, roughness=0.4, emissive=C_warm, emissive_strength=4.0)
+
+notice_flowerpot = union([
+  CY(0.13, 0.20, -8.52, 0.27, 2.40, 8),
+  SP(0.15, -8.52, 0.43, 2.40, 8)
+]) | mat("prop_foliage_light", color=C_foliage_light, roughness=0.7)
+
+# ===========================================================================
+#  bicycles — light city bikes with front baskets (instanced prototypes)
+# ===========================================================================
+_bike_rear = (0, 0.53, 0.36)
+_bike_front = (0, -0.54, 0.36)
+_bike_crank = (0, -0.02, 0.39)
+_bike_seat = (0, 0.16, 0.84)
+_bike_head = (0, -0.42, 0.90)
+
+_bike_tubes = [
+  tube([_bike_rear, _bike_seat], r=0.024),
+  tube([_bike_seat, _bike_crank], r=0.026),
+  tube([_bike_crank, _bike_head], r=0.026),
+  tube([_bike_head, _bike_front], r=0.021),
+  tube([_bike_seat, _bike_head], r=0.023),
+  tube([_bike_rear, _bike_crank], r=0.017),
+  tube([_bike_head, (0, -0.46, 0.94)], r=0.018),
+  tube([(0.02, -0.04, 0.36), (0.18, 0.10, 0.02)], r=0.014)
+]
+
+_bike_frame_green = union(_bike_tubes)
+  | mat("prop_bike_green", color=(0.35, 0.62, 0.52), roughness=0.42, metallic=0.35)
+_bike_frame_gold = union(_bike_tubes)
+  | mat("prop_bike_gold", color=(0.79, 0.66, 0.41), roughness=0.42, metallic=0.35)
+
+__bike_wheel_parts = [
+  torus(0.335, 0.028, segs=20, rings=6) | rot(0, 90, 0) | move(0, 0.53, 0.36),
+  torus(0.335, 0.028, segs=20, rings=6) | rot(0, 90, 0) | move(0, -0.54, 0.36),
+  torus(0.290, 0.009, segs=18, rings=4) | rot(0, 90, 0) | move(0, 0.53, 0.36),
+  torus(0.290, 0.009, segs=18, rings=4) | rot(0, 90, 0) | move(0, -0.54, 0.36),
+  CX(0.035, 0.09, 0, 0.36, 0.53, 8),
+  CX(0.035, 0.09, 0, 0.36, -0.54, 8)
+]
+_bike_wheel_parts = union(__bike_wheel_parts)
+  | mat("prop_bike_tyre", color=(0.09, 0.11, 0.14), roughness=0.5, metallic=0.3)
+
+__bike_spokes = [
+  box(0.008, 0.58, 0.008, at=(0, 0.53, 0.36)),
+  box(0.008, 0.008, 0.58, at=(0, 0.53, 0.36)),
+  box(0.008, 0.58, 0.008, at=(0, -0.54, 0.36)),
+  box(0.008, 0.008, 0.58, at=(0, -0.54, 0.36))
+]
+_bike_spokes = union(__bike_spokes)
+  | mat("prop_bike_spoke", color=(0.62, 0.65, 0.66), roughness=0.4, metallic=0.6)
+
+__bike_trim = [
+  box(0.10, 0.28, 0.05, at=(0, 0.19, 0.90)),
+  cyl(0.02, 0.20, segs=6, at=(0, 0.16, 0.81)),
+  cyl(0.018, 0.44, segs=6) | rot(0, 90, 0) | move(0, -0.43, 1.00),
+  cyl(0.02, 0.15, segs=6, at=(0, -0.43, 0.94)),
+  box(0.36, 0.30, 0.24, at=(0, -0.54, 0.92)),
+  box(0.30, 0.24, 0.20, at=(0, -0.54, 0.94)),
+  box(0.34, 0.03, 0.28, at=(0, -0.54, 1.03)),
+  box(0.28, 0.42, 0.03, at=(0, 0.55, 0.73)),
+  box(0.36, 0.04, 0.05, at=(0, -0.53, 0.96)),
+  box(0.16, 0.08, 0.03, at=(0, 0.56, 0.90))
+]
+_bike_trim = union(__bike_trim)
+  | mat("prop__bike_trim", color=(0.30, 0.31, 0.31), roughness=0.45, metallic=0.55)
+
+_bike_basket_metal = box(0.34, 0.30, 0.02, at=(0, -0.54, 1.045))
+  | mat("prop_bike_basket", color=(0.55, 0.57, 0.56), roughness=0.4, metallic=0.55)
+
+# ===========================================================================
+#  umbrella stand, trash station, guardrail
+# ===========================================================================
+umbrella_pot = union([
+  CY(0.27, 0.60, 2.18, 0.47, 1.35, 14),
+  CY(0.25, 0.04, 2.18, 0.79, 1.35, 14),
+  CY(0.08, 0.12, 2.18, 0.69, 1.35, 10),
+  T(0.30, 0.08, 0.03, 2.18, 0.55, 1.63)
+]) | mat("prop_teal", color=C_teal, roughness=0.55)
+
+umbrella_a = union([
+  tube([(2.08, 1.37, 0.62), (2.01, 1.39, 1.62)], r=0.011),
+  cone(0.085, 0.018, 0.82) | move(2.035, 1.385, 1.22)
+]) | mat("prop_umbrella_a", color=(0.50, 0.83, 0.90), roughness=0.5, alpha=0.92)
+
+umbrella_b = union([
+  tube([(2.18, 1.37, 0.62), (2.24, 1.41, 1.62)], r=0.011),
+  cone(0.085, 0.018, 0.82) | move(2.215, 1.395, 1.20)
+]) | mat("prop_umbrella_b", color=(0.94, 0.72, 0.42), roughness=0.5, alpha=0.92)
+
+umbrella_c = union([
+  tube([(2.28, 1.35, 0.62), (2.33, 1.33, 1.62)], r=0.011),
+  cone(0.085, 0.018, 0.82) | move(2.31, 1.34, 1.18)
+]) | mat("prop_umbrella_c", color=(0.78, 0.66, 0.89), roughness=0.5, alpha=0.92)
+
+_trash_x = [4.63, 5.15, 5.67]
+trash_bins = union([
+  CY(0.22, 0.76, 4.63, 0.55, 1.95, 12),
+  CY(0.22, 0.76, 5.15, 0.55, 1.95, 12),
+  CY(0.22, 0.76, 5.67, 0.55, 1.95, 12)
+]) | mat("prop_trash_body", color=(0.35, 0.50, 0.55), roughness=0.6)
+
+trash_lids = union([
+  CY(0.23, 0.08, 4.63, 0.96, 1.95, 12),
+  CY(0.23, 0.08, 5.15, 0.96, 1.95, 12),
+  CY(0.23, 0.08, 5.67, 0.96, 1.95, 12),
+  T(1.45, 0.06, 0.60, 5.15, 0.20, 1.95),
+  CY(0.05, 1.0, 4.53, 0.67, 1.89, 6),
+  CY(0.05, 1.0, 5.77, 0.67, 1.89, 6),
+  T(1.20, 0.22, 0.04, 5.15, 1.42, 1.89)
+]) | mat("prop_metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.5)
+
+trash_sign = text3d("RECYCLE", height=0.115, depth=0.02)
+  | rot(90, 0, 0) | move(5.15, -1.925, 1.42)
+  | mat("prop_cream", color=C_cream, roughness=0.6)
+
+_trash_labels = []
+t_labels = []
+_trash_labels = [
+  T(0.20, 0.11, 0.02, 4.63, 0.73, 2.14), T(0.20, 0.11, 0.02, 5.15, 0.73, 2.14), T(0.20, 0.11, 0.02, 5.67, 0.73, 2.14)
+]
+trash_labels = union(_trash_labels)
+  | mat("prop_cream", color=C_cream, roughness=0.6)
+
+# ---- guardrail --------------------------------------------------------------------
+_rail_posts_x = [-9.8, -8.1786, -6.5571, -4.9357, -3.3143, -1.6929, -0.0714, 1.55]
+_rail_posts = [CY(0.035, 0.90, x, 0.62, 6.32, 6) for x in _rail_posts_x]
+_rail_posts = _rail_posts + [CY(0.035, 0.90, 6.32, 0.62, y, 6) for y in [5.75, 4.6167, 3.4833, 2.35]]
+_rail_posts = _rail_posts + [CY(0.035, 0.90, 6.32, 0.62, 5.75, 6), CY(0.035, 0.90, 5.72, 0.62, 6.32, 6)]
+guardrail_posts = union(_rail_posts) | mat("prop_rail_metal", color=(0.72, 0.74, 0.69), roughness=0.45, metallic=0.55)
+
+guardrail_bars = union([
+  T(11.35, 0.055, 0.055, -4.125, 0.60, 6.32),
+  T(11.35, 0.055, 0.055, -4.125, 0.97, 6.32),
+  T(11.35, 0.03, 0.04, -4.125, 0.73, 6.32),
+  T(0.055, 0.055, 3.40, 6.32, 0.60, 4.05),
+  T(0.055, 0.055, 3.40, 6.32, 0.97, 4.05),
+  T(0.03, 0.04, 3.40, 6.32, 0.73, 4.05)
+]) | mat("prop_rail_metal", color=(0.72, 0.74, 0.69), roughness=0.45, metallic=0.55)
+
+guardrail_diag = union([
+  box(0.83, 0.055, 0.055, at=(6.02, -6.035, 0.60)) | rot(0, 0, 43.5),
+  box(0.83, 0.055, 0.055, at=(6.02, -6.035, 0.97)) | rot(0, 0, 43.5),
+  box(0.83, 0.04, 0.03, at=(6.02, -6.035, 0.73)) | rot(0, 0, 43.5)
+]) | mat("prop_rail_metal", color=(0.72, 0.74, 0.69), roughness=0.45, metallic=0.55)
+
+# ===========================================================================
+#  street signs — parking, street name, 30 limit, convex mirror, A-frame menu
+# ===========================================================================
+parking_pole = CY(0.04, 2.3, 1.08, 1.32, 6.16, 8)
+  | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
+
+parking_board = union([
+  T(0.78, 0.78, 0.05, 1.08, 2.32, 6.18),
+  T(0.68, 0.68, 0.03, 1.08, 2.32, 6.22)
+]) | mat("prop_sign_blue", color=(0.14, 0.37, 0.63), roughness=0.45, emissive=(0.05, 0.12, 0.23), emissive_strength=0.3)
+
+parking_text = text3d("P", height=0.46, depth=0.02)
+  | rot(90, 0, 0) | move(1.08, -6.245, 2.32)
+  | mat("prop_white", color=C_white_bright, roughness=0.45, emissive=(0.6, 0.65, 0.7), emissive_strength=0.4)
+
+street_sign_pole = CY(0.04, 2.6, 5.88, 1.47, 3.00, 8)
+  | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
+
+street_sign_boards = union([
+  T(1.31, 0.36, 0.05, 5.88, 2.59, 3.00),
+  T(1.20, 0.28, 0.03, 5.88, 2.59, 3.045),
+  T(0.52, 0.52, 0.05, 5.88, 2.02, 3.00),
+  T(0.44, 0.44, 0.03, 5.88, 2.02, 3.045)
+]) | mat("prop_sign_blue", color=(0.14, 0.37, 0.63), roughness=0.45, emissive=(0.05, 0.12, 0.23), emissive_strength=0.3)
+
+street_sign_text = union([
+  text3d("HOSHI ST", height=0.16, depth=0.02) | rot(90, 0, 0) | move(5.88, -3.07, 2.59),
+  text3d("30", height=0.27, depth=0.02) | rot(90, 0, 0) | move(5.88, -3.07, 2.02)
+]) | mat("prop_white", color=C_white_bright, roughness=0.45, emissive=(0.6, 0.65, 0.7), emissive_strength=0.4)
+
+mirror_pole = CY(0.045, 2.8, 5.90, 1.57, 5.45, 8)
+  | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
+mirror_frame = cyl(0.37, 0.06, segs=24) | rot(90, 0, 0) | move(5.90, -5.45, 2.79)
+  | mat("prop_orange", color=C_orange, roughness=0.5)
+mirror_glass = cyl(0.29, 0.02, segs=24) | rot(90, 0, 0) | move(5.90, -5.50, 2.79)
+  | mat("prop_mirror", color=(0.62, 0.72, 0.78), roughness=0.12, metallic=0.8, emissive=(0.18, 0.23, 0.28), emissive_strength=0.5)
+
+aframe_base = T(0.60, 0.05, 0.40, 1.55, 0.20, 1.45)
+  | mat("prop_wood_dark", color=C_wood_dark, roughness=0.68)
+aframe_boards = union([
+  T(0.58, 0.80, 0.05, 1.55, 0.72, 1.57),
+  T(0.58, 0.80, 0.05, 1.55, 0.72, 1.33)
+]) | mat("prop_wood_dark", color=C_wood_dark, roughness=0.68)
+aframe_face = union([
+  T(0.48, 0.68, 0.02, 1.55, 0.72, 1.60),
+  T(0.48, 0.14, 0.02, 1.55, 1.00, 1.58),
+  T(0.34, 0.10, 0.02, 1.55, 0.56, 1.61),
+  T(0.28, 0.06, 0.02, 1.55, 0.45, 1.61)
+]) | mat("prop_cream", color=C_cream, roughness=0.62)
+
+aframe_text = union([
+  text3d("HOT", height=0.09, depth=0.02) | rot(90, 0, 0) | move(1.55, -1.625, 0.88),
+  text3d("SNACK", height=0.09, depth=0.02) | rot(90, 0, 0) | move(1.55, -1.625, 0.75)
+]) | mat("prop_wood_dark", color=C_wood_dark, roughness=0.68)
+
+# ===========================================================================
+#  the big street tree in its square planter
+# ===========================================================================
+tree_planter = union([
+  T(0.92, 0.36, 0.92, -9.25, 0.35, 3.50),
+  T(0.72, 0.04, 0.72, -9.25, 0.54, 3.50)
+]) | mat("prop_concrete_dark", color=C_concrete_dark, roughness=0.86)
+
+tree_trunk = union([
+  cone(0.19, 0.11, 2.8, segs=10) | move(-9.25, -3.50, 1.89),
+  tube([(-9.25, -3.50, 2.52), (-9.75, -3.65, 3.57)], r=0.055),
+  tube([(-9.25, -3.50, 2.72), (-8.60, -3.38, 3.72)], r=0.050),
+  tube([(-9.25, -3.50, 2.97), (-9.15, -3.75, 4.22)], r=0.045)
+]) | mat("prop_wood_dark", color=C_wood_dark, roughness=0.72)
+
+tree_leaves_a = union([
+  SP(0.90, -9.80, 3.72, 3.70, 10),
+  SP(0.85, -8.70, 3.82, 3.40, 10),
+  SP(1.00, -9.20, 4.32, 3.68, 10),
+  SP(0.72, -9.45, 3.62, 3.05, 10),
+  SP(0.70, -9.05, 4.07, 3.00, 10),
+  SP(0.65, -10.00, 4.17, 3.30, 10)
+]) | mat("prop_foliage_light", color=C_foliage_light, roughness=0.76)
+
+tree_leaves_b = union([
+  SP(0.74, -9.60, 3.80, 3.56, 9),
+  SP(0.72, -8.95, 4.00, 3.62, 9),
+  SP(0.66, -9.25, 4.35, 3.98, 9),
+  SP(0.60, -9.80, 4.27, 3.88, 9)
+]) | mat("prop_foliage", color=C_foliage, roughness=0.78)
+
+# ===========================================================================
+#  small bits — hydrant, utility cabinet, bollards, fallen leaves
+# ===========================================================================
+hydrant_base = union([
+  CY(0.20, 0.06, -6.85, 0.20, 4.85, 10),
+  CY(0.145, 0.52, -6.85, 0.47, 4.85, 10),
+  CY(0.09, 0.16, -6.85, 0.81, 4.85, 8)
+]) | mat("prop_hydrant", color=(0.72, 0.29, 0.25), roughness=0.55)
+
+hydrant_caps = union([
+  CY(0.07, 0.20, -6.85, 0.73, 5.01, 8),
+  CY(0.07, 0.20, -6.85, 0.73, 4.69, 8),
+  CY(0.12, 0.08, -6.85, 0.91, 4.85, 8)
+]) | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
+
+utility_box = union([
+  T(0.62, 0.90, 0.38, 6.02, 0.62, -8.00),
+  T(0.52, 0.06, 0.42, 6.02, 1.10, -8.00),
+  T(0.34, 0.22, 0.02, 6.02, 0.83, -7.80),
+  T(0.30, 0.18, 0.02, 6.02, 0.83, -7.79)
+]) | mat("prop_utility_box", color=C_concrete_dark, roughness=0.84)
+
+_bollards = [CY(0.065, 0.70, 5.40 + i * 0.44, 0.52, 6.02, 8) for i in range(3)]
+_bollard_caps = [CY(0.070, 0.04, 5.40 + i * 0.44, 0.85, 6.02, 8) for i in range(3)]
+bollards = union(_bollards) | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
+bollard_caps = union(_bollard_caps) | mat("prop_orange", color=C_orange, roughness=0.55)
+
+_leaves = []
+_leaves = [box(0.09, 0.05, 0.006, at=(-6.6 + i * 0.83, -4.76 + ((i * 7) % 5) * 0.55, 0.202)) for i in range(12)]
+fallen_leaves = union(_leaves) | mat("prop_leaf", color=(0.52, 0.43, 0.26), roughness=0.7)
+
+group("props/vending", [
+  "vend_red_body", "vend_blue_body", "vend_screens", "vend_glow_bars", "vend_items",
+  "vend_tints", "vend_labels", "recycle_bin"
+])
+group("props/notice", [
+  "notice_posts", "notice_header", "notice_header_text", "notice_papers", "notice_ink",
+  "notice_lamp", "notice_lamp_glow", "notice_flowerpot"
+])
+group("props/umbrella", ["umbrella_pot", "umbrella_a", "umbrella_b", "umbrella_c"])
+group("props/trash", ["trash_bins", "trash_lids", "trash_sign", "trash_labels"])
+group("props/guardrail", ["guardrail_posts", "guardrail_bars", "guardrail_diag"])
+group("props/signs", [
+  "parking_pole", "parking_board", "parking_text", "street_sign_pole", "street_sign_boards",
+  "street_sign_text", "mirror_pole", "mirror_frame", "mirror_glass",
+  "aframe_base", "aframe_boards", "aframe_face", "aframe_text"
+])
+group("props/tree", ["tree_planter", "tree_trunk", "tree_leaves_a", "tree_leaves_b"])
+group("props/small", [
+  "hydrant_base", "hydrant_caps", "utility_box", "bollards", "bollard_caps", "fallen_leaves"
+])
+
+# Bikes are instanced, one node set per bike (the prototypes stay off-scene).
+_bike_at = [(-5.28, -2.16, 0.195), (5.82, -0.28, 0.195)]
+_bike_rot = [(0, 0, 0.32), (0, 0, -1.12)]
+inst(_bike_frame_green, at=[(-5.28, -2.16, 0.195)], rot=[(0, 0, 0.32)], name="bike_1_frame", group="props/bikes")
+inst(_bike_frame_gold, at=[(5.82, -0.28, 0.195)], rot=[(0, 0, -1.12)], name="bike_2_frame", group="props/bikes")
+inst(_bike_wheel_parts, at=_bike_at, rot=_bike_rot, name="bike_wheels", group="props/bikes")
+inst(_bike_spokes, at=_bike_at, rot=_bike_rot, name="_bike_spokes", group="props/bikes")
+inst(_bike_trim, at=_bike_at, rot=_bike_rot, name="_bike_trim", group="props/bikes")
+inst(_bike_basket_metal, at=_bike_at, rot=_bike_rot, name="bike_basket", group="props/bikes")

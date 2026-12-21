@@ -1,0 +1,113 @@
+# ---------------------------------------------------------------------------
+# 20 · the street corner: asphalt, pavement, curbs, paint, puddles
+# ---------------------------------------------------------------------------
+
+# --- carriageways and pavements -------------------------------------------
+road_asphalt = union([
+  box(22.10, 4.40, 0.07, at=(0, -8.80, 0)),
+  box(4.40, 17.62, 0.07, at=(8.80, 2.19, 0))
+]) | mat("asphalt", color=C_asphalt, roughness=0.82)
+
+pavement = box(17.60, 17.60, 0.17, at=(-2.20, 2.20, 0.085))
+  | mat("pavement", color=C_pavement, roughness=0.86)
+
+forecourt = box(11.20, 5.55, 0.025, at=(-0.80, -3.38, 0.1825))
+  | mat("forecourt", color=C_forecourt, roughness=0.8)
+
+service_strip = box(2.15, 7.10, 0.022, at=(5.45, 2.75, 0.183))
+  | mat("service_strip", color=C_forecourt, roughness=0.8)
+
+rear_alley = box(11.00, 2.80, 0.022, at=(-0.80, 8.15, 0.183))
+  | mat("rear_alley", color=C_concrete_dark, roughness=0.88)
+
+# --- raised kerbs -----------------------------------------------------------
+curbs = union([
+  box(17.62, 0.16, 0.06, at=(-2.20, -6.61, 0.20)),
+  box(0.16, 17.62, 0.06, at=(6.61, 2.20, 0.20)),
+  box(1.18, 0.18, 0.06) | rot(0, 0, 45) | move(6.21, -6.21, 0.20)
+]) | mat("curb", color=C_curb, roughness=0.7)
+
+# --- tactile paving (yellow guide strips) ----------------------------------
+tactile = union([
+  box(10.60, 0.48, 0.018, at=(-4.40, -6.16, 0.189)),
+  box(0.48, 10.80, 0.018, at=(6.16, 1.50, 0.189)),
+  box(0.90, 0.90, 0.018, at=(2.10, -6.05, 0.189)),
+  box(0.90, 0.90, 0.018, at=(5.90, -2.20, 0.189))
+]) | mat("tactile", color=C_tactile, roughness=0.68, emissive=(0.25, 0.18, 0.05), emissive_strength=0.25)
+
+# --- road paint (dashes, edge lines, zebra crossings) ----------------------
+_lane_long = [box(1.20, 0.14, 0.012, at=(-9.80 + i * 2.35, -8.80, 0.041)) for i in range(6)]
+_lane_long = _lane_long + [box(1.20, 0.14, 0.012, at=(9.00, -8.80, 0.041))]
+_lane_short = [box(0.14, 1.20, 0.012, at=(8.80, 9.60 - i * 2.35, 0.041)) for i in range(5)]
+_zebra_front = [box(0.34, 3.35, 0.012, at=(2.45 + i * 0.57, -8.70, 0.041)) for i in range(7)]
+_zebra_side = [box(3.30, 0.34, 0.012, at=(8.74, -2.25 - i * 0.58, 0.041)) for i in range(6)]
+_edge_lines = [
+  box(17.30, 0.09, 0.012, at=(-2.35, -6.98, 0.041)),
+  box(0.09, 17.10, 0.012, at=(6.98, 2.25, 0.041))
+]
+road_paint = union(_lane_long + _lane_short + _zebra_front + _zebra_side + _edge_lines)
+  | mat("road_paint", color=C_paint, roughness=0.62, emissive=(0.30, 0.34, 0.34), emissive_strength=0.18)
+
+road_stopline = box(4.05, 0.28, 0.012, at=(8.75, -5.68, 0.047))
+  | mat("road_stopline", color=C_paint, roughness=0.62, emissive=(0.30, 0.34, 0.34), emissive_strength=0.18)
+
+parking_lines = union([
+  box(0.07, 3.35, 0.012, at=(1.45, -4.10, 0.041)),
+  box(0.07, 3.35, 0.012, at=(3.62, -4.10, 0.041)),
+  box(0.07, 3.35, 0.012, at=(5.79, -4.10, 0.041)),
+  box(4.40, 0.07, 0.012, at=(3.62, -5.77, 0.041))
+]) | mat("parking_paint", color=C_paint, roughness=0.62, emissive=(0.30, 0.34, 0.34), emissive_strength=0.18)
+
+parking_stops = union([
+  box(1.55, 0.18, 0.16, at=(2.53, -2.82, 0.10)),
+  box(1.55, 0.18, 0.16, at=(4.70, -2.82, 0.10))
+]) | mat("parking_stop", color=C_concrete_dark, roughness=0.78)
+
+stop_paint = text3d("STOP", height=0.50, depth=0.012)
+  | rot(0, 0, 90)
+  | move(9.00, -6.30, 0.048)
+  | mat("stop_paint", color=C_paint_dim, roughness=0.66)
+
+# --- drains, manhole covers -------------------------------------------------
+drains = union([
+  box(3.60, 0.28, 0.02, at=(-1.70, -6.42, 0.043)),
+  box(2.40, 0.26, 0.02, at=(4.90, -6.42, 0.043)),
+  box(0.28, 2.20, 0.02, at=(6.42, 3.80, 0.043))
+]) | mat("drain", color=(0.11, 0.13, 0.16), roughness=0.55, metallic=0.4)
+
+_drain_slots = []
+_drain_slots = [box(3.30, 0.035, 0.008, at=(-3.35 + i * 0.33, -6.42, 0.057)) for i in range(10)]
+_drain_slots = _drain_slots + [box(2.12, 0.035, 0.008, at=(3.85 + i * 0.22, -6.42, 0.057)) for i in range(10)]
+_drain_slots = _drain_slots + [box(0.035, 1.90, 0.008, at=(6.42, 2.87 + i * 0.21, 0.057)) for i in range(9)]
+drain_slots = union(_drain_slots) | mat("drain_slots", color=(0.20, 0.23, 0.27), roughness=0.5, metallic=0.4)
+
+manhole_covers = union([
+  cyl(0.46, 0.02, segs=24, at=(-3.60, -8.25, 0.045)),
+  cyl(0.46, 0.02, segs=24, at=(8.20, 0.90, 0.045))
+]) | mat("manhole", color=(0.20, 0.22, 0.26), roughness=0.5, metallic=0.5)
+
+manhole_rings = union([
+  torus(0.40, 0.035, segs=24, rings=6) | move(-3.60, -8.25, 0.058),
+  torus(0.40, 0.035, segs=24, rings=6) | move(8.20, 0.90, 0.058)
+]) | mat("manhole_ring", color=(0.32, 0.35, 0.40), roughness=0.45, metallic=0.55)
+
+# --- puddles (shallow translucent mirrors on the wet ground) ---------------
+def puddle(r, sq, deg, x, y, z) = cyl(1, 0.012, segs=16)
+  | scale(r, r * sq, 1)
+  | rot(0, 0, deg)
+  | move(x, y, z)
+  | mat("puddle", color=(0.05, 0.10, 0.17, 0.60), roughness=0.06, metallic=0.55, emissive=(0.05, 0.10, 0.18), emissive_strength=0.55, double_sided=true)
+
+puddle_1 = puddle(1.10, 0.55, 10.3, -1.20, -7.75, 0.048)
+puddle_2 = puddle(0.80, 0.45, -11.5, 4.90, -9.40, 0.048)
+puddle_3 = puddle(0.90, 0.40, 5.7, 7.90, -3.20, 0.048)
+puddle_4 = puddle(0.65, 0.32, 0.0, -7.70, -5.15, 0.197)
+puddle_5 = puddle(0.60, 0.28, 22.9, 4.40, -5.35, 0.197)
+puddle_6 = puddle(0.55, 0.26, 0.0, -5.10, -3.20, 0.197)
+
+group("street", [
+  "road_asphalt", "pavement", "forecourt", "service_strip", "rear_alley",
+  "curbs", "tactile", "road_paint", "road_stopline", "parking_lines",
+  "parking_stops", "stop_paint", "drains", "drain_slots", "manhole_covers",
+  "manhole_rings", "puddle_1", "puddle_2", "puddle_3", "puddle_4", "puddle_5", "puddle_6"
+])

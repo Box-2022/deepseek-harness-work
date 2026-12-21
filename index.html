@@ -1,18 +1,86 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#060a11">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23155b5e'/%3E%3Cpath d='M32 9l6.4 14.5L53 25l-11 10.7 3.2 15.5L32 43.3 18.8 51.2 22 35.7 11 25l14.6-1.5z' fill='%23f0b05b'/%3E%3C/svg%3E">
-<title>雨夜のコンビニ — Rainy Corner</title>
-<link rel="stylesheet" href="./src/style.css">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#060a12">
+<meta name="description" content="雨夜のコンビニ — 一间由 287 个 Sculta 实体零件重建的雨夜便利店街角。拖拽环绕、切换视角、改变雨量，重播整条街的组装过程。">
+<title>雨夜のコンビニ — Rainy Corner · Sculta Edition</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./src/viewer.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.min.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
 </head>
-<body>
-<div id="app"></div>
-<div id="vignette"></div>
-<script src="./vendor/three.min.js"></script>
-<script src="./vendor/OrbitControls.js"></script>
-<script src="./src/main.js"></script>
+<body data-rendered="0">
+
+<canvas id="scene" aria-label="雨夜のコンビニ三维街角模型。拖拽环绕，滚轮缩放，双击复位。"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="brand" data-ui>
+  <p class="eyebrow"><span class="eyebrow__tick"></span>SCULTA · DIORAMA</p>
+  <h1 class="brand__title">雨夜のコンビニ</h1>
+  <p class="brand__sub">星マート <span>·</span> HOSHI MART <span>·</span> 24 H</p>
+</header>
+
+<aside class="specs" data-ui aria-label="模型数据">
+  <p class="eyebrow eyebrow--end">MODEL</p>
+  <dl class="specs__list">
+    <div class="specs__item"><dt>零件</dt><dd id="statParts">287</dd></div>
+    <div class="specs__item"><dt>实例</dt><dd id="statInstances">430</dd></div>
+    <div class="specs__item"><dt>三角面</dt><dd id="statTris">97.3k</dd></div>
+  </dl>
+</aside>
+
+<nav class="dock" data-ui aria-label="视图控制">
+  <div class="dock__views" role="group" aria-label="视角">
+    <button type="button" class="view-btn is-active" data-view="corner" title="街角视角（1）">街角</button>
+    <button type="button" class="view-btn" data-view="front" title="正面视角（2）">正面</button>
+    <button type="button" class="view-btn" data-view="top" title="俯视视角（3）">俯视</button>
+  </div>
+  <span class="dock__rule" aria-hidden="true"></span>
+  <button type="button" class="tool" id="btnAuto" aria-pressed="true" aria-label="自动环绕" title="自动环绕（空格）">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.9 7.4A6.6 6.6 0 1 0 16.4 12"/><path d="M16.5 3.6v4.1h-4.1"/></svg>
+    <span>环绕</span>
+  </button>
+  <button type="button" class="tool" id="btnRain" aria-label="切换雨量" title="切换雨量（R）">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4.4 3.4 8.2M8.9 4.4 7.3 8.2M12.8 4.4l-1.6 3.8M16.7 4.4l-1.6 3.8M6.4 11.6 4.8 15.4M10.3 11.6l-1.6 3.8M14.2 11.6l-1.6 3.8"/></svg>
+    <span>雨势 <b id="rainLabel">中雨</b></span>
+  </button>
+  <button type="button" class="tool" id="btnReplay" aria-label="重播组装" title="重播组装动画（A）">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.6 7.2A6.8 6.8 0 1 1 3.4 12"/><path d="M3.4 3.4v4.2h4.2"/></svg>
+    <span>重组</span>
+  </button>
+  <span class="dock__rule" aria-hidden="true"></span>
+  <button type="button" class="tool tool--icon" id="btnFull" aria-label="全屏" title="全屏（F）">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4"/></svg>
+  </button>
+</nav>
+
+<p class="hint" data-ui>拖拽旋转 <span>·</span> 滚轮缩放 <span>·</span> 双击复位 <span>·</span> 1 2 3 切换视角</p>
+<p class="credit" data-ui><strong>HOSHI MART</strong><span>SCULTA-PIPE · WATERTIGHT</span></p>
+
+<div class="loader" id="loader" role="status" aria-live="polite">
+  <span class="loader__kanji" aria-hidden="true">雨</span>
+  <div class="loader__box">
+    <p class="eyebrow eyebrow--center"><span class="eyebrow__tick"></span>SCULTA · 3D DIORAMA</p>
+    <p class="loader__title">雨夜のコンビニ</p>
+    <p class="loader__status" id="loaderStatus">正在组装 287 个零件…</p>
+    <div class="loader__track" aria-hidden="true"><span class="loader__bar" id="loaderBar"></span></div>
+    <div class="loader__meta"><span id="loaderPct">0%</span><span>287 零件 · 430 实例</span></div>
+  </div>
+</div>
+
+<noscript>
+  <div class="noscript">这个三维场景需要启用 JavaScript 才能运行。</div>
+</noscript>
+
+<script type="module" src="./src/viewer.js"></script>
 </body>
 </html>

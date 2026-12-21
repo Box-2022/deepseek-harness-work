@@ -1,0 +1,10 @@
+.DS_Store
+
+# local tooling / caches / browser profiles — never part of the published site
+node_modules/
+.npm-cache/
+.chrome-profile/
+.chrome-profile-debug/
+.edge-profile/
+.edge-profile2/
+.sculta-scratch/

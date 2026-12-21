@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------------------
+# 10 · display plinth, for the diorama's collectible "square display base"
+# ---------------------------------------------------------------------------
+
+base_ink = union([
+  box(22.00, 22.00, 1.02, at=(0, 0, -0.62)),
+  box(21.72, 21.72, 0.18, at=(0, 0, -1.18))
+]) | mat("base_ink", color=C_base_ink, roughness=0.72)
+
+base_trim = union([
+  box(22.35, 22.35, 0.16, at=(0, 0, -0.08)),
+  box(22.08, 22.08, 0.12, at=(0, 0, -0.16)),
+  box(22.24, 0.08, 0.035, at=(0, 11.16, -0.11)),
+  box(22.24, 0.08, 0.035, at=(0, -11.16, -0.11)),
+  box(0.08, 22.24, 0.035, at=(11.16, 0, -0.11)),
+  box(0.08, 22.24, 0.035, at=(-11.16, 0, -0.11))
+]) | mat("base_trim", color=C_base_trim, roughness=0.55)
+
+# Brass name plate on the front (south) face of the plinth.
+base_plaque = union([
+  box(4.50, 0.05, 0.70, at=(0, -11.045, -0.67)),
+  box(4.28, 0.02, 0.56, at=(0, -11.07, -0.67))
+]) | mat("base_plaque", color=(0.16, 0.19, 0.25), roughness=0.38, metallic=0.55)
+
+base_plaque_text = text3d("HOSHI MART  RAINY CORNER", height=0.155, depth=0.02)
+  | rot(90, 0, 0)
+  | move(0, -11.085, -0.70)
+  | mat("plaque_ink", color=(0.93, 0.84, 0.62), roughness=0.4, metallic=0.4, emissive=(0.55, 0.44, 0.22), emissive_strength=0.5)
+
+base_plaque_bar = box(1.2, 0.012, 0.035, at=(0, -11.085, -0.30))
+  | mat("plaque_bar", color=(0.80, 0.66, 0.35), roughness=0.4, metallic=0.6, emissive=(0.5, 0.4, 0.2), emissive_strength=0.4)
+
+group("base", ["base_ink", "base_trim", "base_plaque", "base_plaque_text", "base_plaque_bar"])
