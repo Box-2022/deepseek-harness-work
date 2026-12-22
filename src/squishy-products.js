@@ -652,6 +652,370 @@ BUILDERS.lacto = () => {
   return { outer, core };
 };
 
+/* --------------------------------------------------------------------------
+   Fracture layer
+   The shop keeps the original 24 intact models. The helpers below only build
+   what becomes visible *after* a shell gives way: the same crisp skin with an
+   irregular bite missing, a thick folded lip around that opening, and a few
+   lifted flakes. Keeping this layer separate means the shelf models and their
+   silhouettes stay exactly as they were.
+   -------------------------------------------------------------------------- */
+
+function seededRandom(def) {
+  let seed = 17;
+  for (let i = 0; i < def.id.length; i++) seed = (seed * 31 + def.id.charCodeAt(i)) >>> 0;
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+const gelCache = new Map();
+function gelPaint(hex, opacity = 0.84, rough = 0.13) {
+  const key = `${hex}|${opacity}|${rough}`;
+  let mat = gelCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshPhysicalMaterial({
+      color: hex,
+      roughness: rough,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.1,
+      transparent: opacity < 1,
+      opacity,
+      depthWrite: opacity > 0.72,
+    });
+    gelCache.set(key, mat);
+  }
+  return mat;
+}
+
+function bodyCentre(outer) {
+  const box = new THREE.Box3();
+  const size = new THREE.Vector3();
+  const centre = new THREE.Vector3();
+  const add = new THREE.Vector3();
+  let weight = 0;
+  outer.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    box.setFromObject(o);
+    box.getSize(size);
+    add.copy(box.getCenter(new THREE.Vector3()));
+    // Solid main forms dominate; thin stems, labels and highlight dots do not.
+    const w = Math.max(0.00001, size.x * size.y * size.z);
+    centre.addScaledVector(add, w);
+    weight += w;
+  });
+  if (weight > 0) centre.multiplyScalar(1 / weight);
+  return centre;
+}
+
+function buildRuptureLayer(outer, root, box, def, core) {
+  root.updateMatrixWorld(true);
+  const fx = SQUISH_FX[def.id] || { color: '#f1c27c', light: '#fff2d7', kind: 'juice' };
+  const rnd = seededRandom(def);
+  const size = box.getSize(new THREE.Vector3());
+  // A round hole is wrong for a long carrot, a flat tart or a tall can.  Fit
+  // the tear to the hidden filling that will actually be revealed: this keeps
+  // the thick lip on the original body instead of floating around slim forms.
+  core.updateWorldMatrix(true, false);
+  const inv = root.matrixWorld.clone().invert();
+  const cBox = new THREE.Box3().setFromObject(core).applyMatrix4(inv);
+  const cSize = cBox.getSize(new THREE.Vector3());
+  const centre = cBox.getCenter(new THREE.Vector3());
+  const topTear = def.id === 'eggtart' || def.id === 'donut';
+  const rx = clamp(Math.min(cSize.x * 0.40, Math.max(0.020, size.x * 0.255)), 0.018, 0.056);
+  const depth = topTear ? cSize.z : cSize.y;
+  const outerDepth = topTear ? size.z : size.y;
+  const ry = clamp(Math.min(depth * 0.36, Math.max(0.020, outerDepth * 0.32)), 0.018, 0.054);
+  const phaseA = rnd() * TAU;
+  const phaseB = rnd() * TAU;
+  const boundary = (a) => (
+    1 + Math.sin(a * 3 + phaseA) * 0.12 + Math.sin(a * 7 + phaseB) * 0.075
+    + Math.sin(a * 11 - phaseA) * 0.05 + Math.sin(a * 19 + phaseB) * 0.03
+  );
+
+  const rupture = new THREE.Group();
+  rupture.name = 'squishy_rupture';
+  rupture.visible = false;
+
+  // The broken skin is cut from the real outer meshes, so colour, labels,
+  // speckles and texture stay those of the original product.
+  const skin = new THREE.Group();
+  skin.name = 'rupture_shell';
+  const p0 = new THREE.Vector3();
+  const p1 = new THREE.Vector3();
+  const p2 = new THREE.Vector3();
+  const mid = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const normalMat = new THREE.Matrix3();
+  let removedFrontZ = 0;
+  let removedFrontCount = 0;
+
+  outer.traverse((o) => {
+    if (!o.isMesh || !o.geometry || o.visible === false) return;
+    const source = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const pos = source.getAttribute('position');
+    const nor = source.getAttribute('normal');
+    const uv = source.getAttribute('uv');
+    if (!pos || !nor) return;
+    normalMat.getNormalMatrix(o.matrixWorld);
+    const keptPos = [];
+    const keptNor = [];
+    const keptUv = [];
+    for (let i = 0; i < pos.count; i += 3) {
+      p0.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      p1.fromBufferAttribute(pos, i + 1).applyMatrix4(o.matrixWorld);
+      p2.fromBufferAttribute(pos, i + 2).applyMatrix4(o.matrixWorld);
+      mid.copy(p0).add(p1).add(p2).multiplyScalar(1 / 3);
+      n.fromBufferAttribute(nor, i).applyMatrix3(normalMat).normalize();
+      const dx = (mid.x - centre.x) / rx;
+      const dv = topTear ? (mid.z - centre.z) / ry : (mid.y - centre.y) / ry;
+      const inside = Math.hypot(dx, dv) < boundary(Math.atan2(dv, dx));
+      // Only the near/front-facing skin opens; the rear skin stays as a cup
+      // behind the filling, which gives the hole real depth from any angle.
+      if (inside && (topTear ? n.y > 0.1 : n.z > 0.02)) {
+        // Sample the actual front surface so the thick torn lip sits on the
+        // original product instead of hovering in front of it.
+        removedFrontZ += topTear ? mid.y : mid.z;
+        removedFrontCount += 1;
+        continue;
+      }
+      for (let k = 0; k < 3; k++) {
+        const q = k === 0 ? p0 : k === 1 ? p1 : p2;
+        keptPos.push(q.x, q.y, q.z);
+        n.fromBufferAttribute(nor, i + k).applyMatrix3(normalMat).normalize();
+        keptNor.push(n.x, n.y, n.z);
+        if (uv) keptUv.push(uv.getX(i + k), uv.getY(i + k));
+      }
+    }
+    if (!keptPos.length) return;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(keptPos, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(keptNor, 3));
+    if (uv) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(keptUv, 2));
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, o.material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    skin.add(mesh);
+  });
+  rupture.add(skin);
+
+  const lipZ = removedFrontCount
+    ? removedFrontZ / removedFrontCount - 0.0015
+    : (topTear ? centre.y : centre.z + cSize.z * 0.32);
+  // A thick, ragged, folded lip hides the paper edge of the cut triangles.
+  const lipShape = new THREE.Shape();
+  const N = 46;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU;
+    const rr = boundary(a) + 0.19 + Math.sin(a * 9 + phaseA) * 0.035;
+    const x = Math.cos(a) * rx * rr;
+    const y = Math.sin(a) * ry * rr;
+    if (i === 0) lipShape.moveTo(x, y); else lipShape.lineTo(x, y);
+  }
+  lipShape.closePath();
+  const bore = new THREE.Path();
+  for (let i = N - 1; i >= 0; i--) {
+    const a = (i / N) * TAU;
+    const rr = boundary(a) * 0.87;
+    const x = Math.cos(a) * rx * rr;
+    const y = Math.sin(a) * ry * rr;
+    if (i === N - 1) bore.moveTo(x, y); else bore.lineTo(x, y);
+  }
+  bore.closePath();
+  lipShape.holes.push(bore);
+  const lipGeo = new THREE.ExtrudeGeometry(lipShape, {
+    depth: Math.min(0.007, Math.max(0.004, Math.min(rx, ry) * 0.14)),
+    bevelEnabled: true, bevelSize: 0.0017, bevelThickness: 0.0017,
+    bevelSegments: 2, curveSegments: 1, steps: 1,
+  });
+  const lip = new THREE.Mesh(lipGeo, paint(topTear ? (def.id === 'eggtart' ? '#e6b16f' : '#f0a0b8') : fx.light, { rough: 0.32 }));
+  if (topTear) {
+    lip.position.set(centre.x, lipZ, centre.z);
+    lip.rotation.x = -Math.PI / 2;
+  } else {
+    lip.position.set(centre.x, centre.y, lipZ);
+  }
+  lip.castShadow = true;
+  lip.receiveShadow = true;
+  rupture.add(lip);
+
+  // A handful of lifted chips around the rim; some are the outer colour,
+  // some catch the pale inside like torn crisp skin.
+  const loose = new THREE.Group();
+  loose.name = 'rupture_chips';
+  const chipColours = [fx.color, fx.light, fx.color];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + 0.35 + (rnd() - 0.5) * 0.25;
+    const rr = 1.34 + rnd() * 0.2;
+    const chipShape = new THREE.Shape();
+    const sides = 5;
+    const dim = Math.min(rx, ry) * (0.27 + rnd() * 0.16);
+    for (let k = 0; k < sides; k++) {
+      const b = (k / sides) * TAU + rnd() * 0.3;
+      const d = dim * (0.65 + rnd() * 0.55);
+      const x = Math.cos(b) * d;
+      const y = Math.sin(b) * d;
+      if (k === 0) chipShape.moveTo(x, y); else chipShape.lineTo(x, y);
+    }
+    chipShape.closePath();
+    const chipGeo = new THREE.ExtrudeGeometry(chipShape, {
+      depth: 0.004, bevelEnabled: true, bevelSize: 0.0012, bevelThickness: 0.0012,
+      bevelSegments: 1, curveSegments: 1, steps: 1,
+    });
+    const chip = new THREE.Mesh(chipGeo, paint(chipColours[i % 3], { rough: 0.34 }));
+    if (topTear) {
+      chip.position.set(
+        centre.x + Math.cos(a) * rx * rr,
+        lipZ + 0.006 + i * 0.0012,
+        centre.z + Math.sin(a) * ry * rr,
+      );
+    } else {
+      chip.position.set(
+        centre.x + Math.cos(a) * rx * rr,
+        centre.y + Math.sin(a) * ry * rr,
+        lipZ + 0.006 + i * 0.0012,
+      );
+    }
+    chip.rotation.set((rnd() - 0.5) * 1.3, (rnd() - 0.5) * 1.3, rnd() * TAU);
+    chip.castShadow = true;
+    loose.add(chip);
+  }
+  rupture.add(loose);
+  return { rupture, centre, radius: Math.max(rx, ry), frontZ: topTear ? centre.z : lipZ };
+}
+
+function enrichCore(core, def) {
+  const fx = SQUISH_FX[def.id] || { color: '#f1c27c', light: '#fff2d7', kind: 'juice' };
+  const rnd = seededRandom({ id: `${def.id}-filling` });
+  // The original filling is kept, but wet things read best with a tight wet
+  // highlight. These material clones are on the hidden core only.
+  core.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const src = o.material;
+    if (!src.isMeshStandardMaterial) return;
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: src.color.clone(),
+      map: src.map || null,
+      roughness: Math.min(0.25, (src.roughness ?? 0.6) * 0.56),
+      metalness: src.metalness ?? 0,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.16,
+      emissive: src.color.clone().multiplyScalar(0.055),
+    });
+    o.material = mat;
+  });
+  core.updateMatrixWorld(true);
+  const cbox = new THREE.Box3().setFromObject(core);
+  const cs = cbox.getSize(new THREE.Vector3());
+  const cc = cbox.getCenter(new THREE.Vector3());
+  const detail = new THREE.Group();
+  detail.name = 'filling_details';
+  core.add(detail);
+
+  const frontAt = (dx, dy) => {
+    const u = dx / (cs.x * 0.5);
+    const v = dy / (cs.y * 0.5);
+    return cc.z + cs.z * 0.47 * Math.sqrt(Math.max(0.05, 1 - u * u - v * v)) + 0.0015;
+  };
+  const addDrop = (dx, dy, s, hex, opacity = 0.8, stretch = 1) => {
+    return put(
+      detail, G.sphereLo, gelPaint(hex, opacity),
+      [cc.x + dx, cc.y + dy, frontAt(dx, dy)],
+      [s, s * stretch, s * 0.58],
+      [0, 0, (rnd() - 0.5) * 0.7],
+    );
+  };
+
+  if (fx.kind === 'cream' || fx.kind === 'custard' || fx.kind === 'milk') {
+    // A glossy ribbon of cream folded across the exposed centre.
+    const w = cs.x * 0.28;
+    const h = cs.y * 0.27;
+    const curl = [
+      [-0.82, 0.2], [-0.32, 0.38], [0.42, 0.22], [0.6, -0.03],
+      [0.18, -0.24], [-0.32, -0.18], [-0.55, -0.32],
+    ];
+    const pts = curl.map(([u, v]) => {
+      const dx = u * w;
+      const dy = v * h;
+      return new THREE.Vector3(cc.x + dx, cc.y + dy, frontAt(dx, dy) + 0.002);
+    });
+    const swirlHex = fx.kind === 'custard' ? '#b96d2c' : fx.light;
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, Math.min(cs.x, cs.y) * 0.055, 6, false),
+      gelPaint(swirlHex, fx.kind === 'custard' ? 0.86 : 0.92, 0.17),
+    );
+    tube.castShadow = false;
+    detail.add(tube);
+  }
+
+  const count = fx.kind === 'fizz' ? 16 : fx.seed ? 13 : 9;
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.399 + rnd() * 0.45;
+    const rr = Math.sqrt((i + 0.35) / count) * (fx.kind === 'fizz' ? 0.78 : 0.66);
+    const dx = Math.cos(a) * cs.x * 0.46 * rr;
+    const dy = Math.sin(a) * cs.y * 0.42 * rr;
+    if (fx.kind === 'fizz') {
+      addDrop(dx, dy, Math.min(cs.x, cs.y) * (0.035 + rnd() * 0.035), i % 3 === 0 ? '#ffffff' : fx.light, 0.5, 1);
+    } else if (fx.seed && i % 2 === 0) {
+      addDrop(dx, dy, Math.min(cs.x, cs.y) * (0.048 + rnd() * 0.026), fx.seed, 0.93, 0.68);
+    } else {
+      const hue = fx.kind === 'juice' || fx.kind === 'jam' ? fx.light : fx.light;
+      addDrop(dx, dy, Math.min(cs.x, cs.y) * (0.048 + rnd() * 0.034), hue, 0.72, 1.05);
+    }
+  }
+
+  if (def.id === 'eggtart') {
+    // The tart opens upward, so its warm custard needs to catch the light on
+    // top rather than on the front face hidden under the pastry rim.
+    const topY = (dx, dz) => cc.y + cs.y * 0.47
+      - (dx * dx + dz * dz) / (cs.x * cs.x) * cs.y * 0.82;
+    put(
+      detail, G.sphere, gelPaint('#ffd05a', 0.97, 0.17),
+      [cc.x, cc.y + cs.y * 0.45, cc.z],
+      [cs.x * 0.245, cs.y * 0.19, cs.z * 0.245],
+    );
+    const ribbon = [
+      [-0.52, 0.08], [-0.27, 0.3], [0.04, 0.22], [0.31, 0.04], [0.16, -0.22], [-0.18, -0.28], [-0.4, -0.13],
+    ].map(([u, v]) => {
+      const dx = u * cs.x * 0.28;
+      const dz = v * cs.z * 0.28;
+      return new THREE.Vector3(cc.x + dx, topY(dx, dz) + 0.006, cc.z + dz);
+    });
+    const caramel = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribbon), 18, cs.x * 0.036, 6, false),
+      gelPaint('#aa5728', 0.97, 0.16),
+    );
+    caramel.castShadow = false;
+    detail.add(caramel);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.399 + 0.4;
+      const rr = 0.22 + (i % 3) * 0.11;
+      const dx = Math.cos(a) * cs.x * rr * 0.62;
+      const dz = Math.sin(a) * cs.z * rr * 0.62;
+      put(
+        detail, G.sphereLo, gelPaint(i % 2 ? '#fff1a4' : '#ffb542', 0.93, 0.12),
+        [cc.x + dx, topY(dx, dz) + 0.004, cc.z + dz],
+        [cs.x * 0.043, cs.y * 0.022, cs.z * 0.043],
+      );
+    }
+  }
+
+  if (fx.kind === 'milk' || fx.kind === 'fizz' || fx.kind === 'cream') {
+    // Little froth pearls around the upper lip of the filling.
+    for (let i = 0; i < 5; i++) {
+      const dx = (rnd() - 0.5) * cs.x * 0.44;
+      const dy = cs.y * 0.18 + rnd() * cs.y * 0.15;
+      addDrop(dx, dy, Math.min(cs.x, cs.y) * (0.055 + rnd() * 0.03), '#fffdf5', 0.86, 0.9);
+    }
+  }
+  return core;
+}
+
 export function buildSquishyTemplate(def) {
   const builder = BUILDERS[def.id];
   if (!builder) throw new Error(`No squishy builder for ${def.id}`);
@@ -662,6 +1026,19 @@ export function buildSquishyTemplate(def) {
   core.name = 'squishy_core';
   root.add(outer, core);
   core.visible = false;
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(outer);
+
+  // Only the new fracture + filling-detail layers are added. The outer object
+  // graph from BUILDERS is never rebuilt or replaced.
+  enrichCore(core, def);
+  // Measure the enriched filling so the tear is fitted to its final silhouette.
+  const rupture = buildRuptureLayer(outer, root, box, def, core);
+  root.add(rupture.rupture);
+  core.visible = false;
   root.userData.defId = def.id;
+  root.userData.fractureCentre = rupture.centre.clone();
+  root.userData.fractureRadius = rupture.radius;
+  root.userData.fractureFrontZ = rupture.frontZ;
   return root;
 }

@@ -495,7 +495,9 @@ export function createSquishyShop({
     if (templates.has(def.id)) return templates.get(def.id);
     const t = buildSquishyTemplate(def);
     t.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(t);
+    // Measure only the untouched outer skin. The hidden fracture layer has
+    // deliberately ragged chips that must not change the held scale or aim.
+    const box = new THREE.Box3().setFromObject(t.getObjectByName('squishy_shell'));
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     templates.set(def.id, t);
@@ -520,12 +522,15 @@ export function createSquishyShop({
       root,
       shell: root.getObjectByName('squishy_shell'),
       core: root.getObjectByName('squishy_core'),
+      rupture: root.getObjectByName('squishy_rupture'),
       mode: 'shelf', // shelf | held | toss | respawn
       state: 'intact',
       crisp: 100,
       hits: 0,
       cracks: null,
       crackLocal: null,
+      rebound: null,
+      breakAnim: null,
       homePos: new THREE.Vector3(x, y, z),
       homeQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)),
       ...extra,
@@ -614,7 +619,7 @@ export function createSquishyShop({
     sweet: flatMat('#f6e2c4', { rough: 0.8 }),
     chill: flatMat('#e6f3ef', { rough: 0.6 }),
   };
-  const crumbGeo = new THREE.SphereGeometry(1, 6, 4);
+  const crumbGeo = new THREE.TetrahedronGeometry(1, 0);
   const crumbPool = [];
   for (let i = 0; i < 40; i++) {
     const m = new THREE.Mesh(crumbGeo, crumbMats.fruit);
@@ -622,14 +627,19 @@ export function createSquishyShop({
     m.castShadow = false;
     m.receiveShadow = false;
     scene.add(m);
-    crumbPool.push({ mesh: m, vel: new THREE.Vector3(), life: 0, age: 0, size: 0.01, spin: 0 });
+    crumbPool.push({
+      mesh: m, vel: new THREE.Vector3(), life: 0, age: 0, size: 0.01, spin: 0,
+      aspect: new THREE.Vector3(1, 1, 1),
+    });
   }
   let crumbNext = 0;
 
-  function spawnCrumbs(point, count, category = 'fruit') {
+  function spawnCrumbs(point, count, category = 'fruit', palette = null) {
     for (let i = 0; i < count; i++) {
       const c = crumbPool[crumbNext++ % crumbPool.length];
-      c.mesh.material = crumbMats[category] || crumbMats.fruit;
+      c.mesh.material = palette
+        ? flatMat(palette[i % palette.length], { rough: 0.62 })
+        : crumbMats[category] || crumbMats.fruit;
       c.mesh.position.copy(point);
       c.mesh.position.x += (Math.random() - 0.5) * 0.06;
       c.mesh.position.y += (Math.random() - 0.5) * 0.04;
@@ -641,8 +651,9 @@ export function createSquishyShop({
       c.age = 0;
       c.size = 0.006 + Math.random() * 0.009;
       c.spin = Math.random() * 4;
+      c.aspect.set(0.65 + Math.random() * 0.8, 0.55 + Math.random() * 0.65, 0.65 + Math.random() * 0.8);
       c.mesh.visible = true;
-      c.mesh.scale.setScalar(c.size);
+      c.mesh.scale.copy(c.aspect).multiplyScalar(c.size);
       c.mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
     }
   }
@@ -784,6 +795,13 @@ export function createSquishyShop({
     side: THREE.DoubleSide,
     depthWrite: false,
   });
+  const crackEdgeMat = new THREE.MeshBasicMaterial({
+    color: 0xfff3d6,
+    transparent: true,
+    opacity: 0.4,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
 
   function addCracks(p, local) {
     const m = measurements.get(p.id);
@@ -827,6 +845,15 @@ export function createSquishyShop({
         quad.position.set(mx, my, baseZ + s * 0.0003);
         quad.rotation.z = Math.atan2(ny - y, nx - x);
         p.cracks.add(quad);
+        // A hair-thin bright edge makes the dark fissure read as a split
+        // through a crisp skin instead of a drawn-on black line.
+        const edge = new THREE.Mesh(
+          new THREE.PlaneGeometry(Math.hypot(nx - x, ny - y), 0.0009),
+          crackEdgeMat,
+        );
+        edge.position.set(mx, my - 0.0008, baseZ + s * 0.0003 + 0.0005);
+        edge.rotation.z = quad.rotation.z;
+        p.cracks.add(edge);
         x = nx;
         y = ny;
       }
@@ -1054,6 +1081,8 @@ export function createSquishyShop({
     p.mode = 'held';
     p.crackLocal = state.hoverLocal ? state.hoverLocal.clone() : null;
     p.heldScale = heldScaleFor(p);
+    p.rebound = null;
+    p.breakAnim = null;
     // a small new discovery moment
     const isNew = !seen.has(p.id);
     if (isNew) {
@@ -1087,6 +1116,8 @@ export function createSquishyShop({
     }
     state.charging = null;
     setChargeVisible(false);
+    p.rebound = null;
+    p.breakAnim = null;
     shelfGroup.add(p.root);
     p.root.position.copy(p.homePos);
     p.root.quaternion.copy(p.homeQuat);
@@ -1121,10 +1152,13 @@ export function createSquishyShop({
     state.charging = null;
     setChargeVisible(false);
     const { wp, wq } = detachToWorld(p);
+    p.rebound = null;
+    p.breakAnim = null;
     p.mode = 'toss';
     p.toss = {
       from: wp.clone(),
       fromQ: wq.clone(),
+      fromScale: p.root.scale.clone(),
       start: nowMs(),
       dur: 460,
       hit: false,
@@ -1153,6 +1187,12 @@ export function createSquishyShop({
     p.shell.visible = true;
     p.core.visible = false;
     p.core.scale.setScalar(1);
+    if (p.rupture) {
+      p.rupture.visible = false;
+      p.rupture.scale.setScalar(1);
+    }
+    p.rebound = null;
+    p.breakAnim = null;
     p.crackLocal = null;
     p.root.scale.setScalar(1);
     p.root.position.copy(p.homePos);
@@ -1172,9 +1212,83 @@ export function createSquishyShop({
     spawnLiquid(p, binCenter, 10, 'hit');
   }
 
+  /* ---------- Squish & fracture feel ---------- */
+  // The charge deforms the whole original model (still its own meshes). On
+  // release the squash is handed to a damped spring, so even after the shell
+  // opens the filling and remaining skin settle back with a wobbly overshoot.
+  function squeezeFor(p, t, kind, now) {
+    const ramp = t * (2 - t);
+    if (kind === 'knead') {
+      const wob = Math.sin(now * 0.032) * t * 0.022;
+      return { xz: ramp * 0.155 + Math.abs(wob), y: ramp * 0.29 + wob };
+    }
+    const soft = 1 - clamp((p.def.hard - 1) / 4, 0, 1); // hard 1: softer shell
+    const wob = Math.sin(now * 0.033) * t * 0.021;
+    const y = ramp * (0.255 + soft * 0.045) + wob;
+    return { xz: y * 0.52 + Math.abs(wob) * 0.55, y };
+  }
+
+  function applySpring(p, now) {
+    const r = p.rebound;
+    const age = Math.max(0, (now - r.start) / 1000);
+    const freq = r.kind === 'knead' ? 17.2 : 15.4;
+    const damp = r.kind === 'knead' ? 5.1 : 5.7;
+    // Starts at 1 with zero velocity, then swings below zero (the overshoot)
+    // and dies away: a small underdamped jelly response.
+    const response = Math.exp(-damp * age) * (Math.cos(freq * age) + (damp / freq) * Math.sin(freq * age));
+    const s = p.heldScale;
+    p.root.scale.set(
+      s * (1 + r.xz * response),
+      s * (1 - r.y * response),
+      s * (1 + r.xz * response),
+    );
+    p.root.position.copy(HELD_POS);
+    p.root.position.y -= r.y * 0.036 * response;
+    p.root.position.x += Math.sin(age * freq * 0.72 + (p.index % 7)) * 0.008 * response;
+    tmpE.set(
+      HELD_EULER.x + Math.sin(age * freq) * 0.025 * response,
+      HELD_EULER.y + Math.sin(age * freq * 0.5) * 0.03 * response,
+      HELD_EULER.z + Math.sin(age * freq * 0.85) * 0.045 * response,
+    );
+    tmpQ.setFromEuler(tmpE);
+    p.root.quaternion.copy(HELD_QUAT).multiply(tmpQ);
+    if (age > 1.25) {
+      p.rebound = null;
+      resetHeldTransform(p);
+    }
+  }
+
+  function startRebound(p, now, xz, y, kind = 'crack') {
+    if (!p || p.mode !== 'held') return;
+    p.rebound = { start: now, xz: Math.max(0, xz), y: Math.max(0, y), kind };
+    // Start the spring from the exact compressed pose at release (no pop).
+    applySpring(p, now);
+  }
+
+  function updateRebound(now) {
+    for (const p of placements) {
+      if (!p.rebound || p.mode !== 'held') continue;
+      if (state.charging && state.charging.p === p) continue;
+      applySpring(p, now);
+    }
+  }
+
+  function openShell(p, now) {
+    p.shell.visible = false;
+    if (p.cracks) p.cracks.visible = false;
+    p.core.visible = true;
+    p.core.scale.setScalar(1);
+    if (p.rupture) {
+      p.rupture.visible = true;
+      p.rupture.scale.setScalar(1);
+    }
+    p.breakAnim = { start: now };
+  }
+
   /* ---------- Charge / release ---------- */
   function beginCharge(p, kind = 'crack') {
     if (!p || p.mode !== 'held' || state.charging) return;
+    p.rebound = null;
     state.charging = { kind, start: nowMs(), p };
     state.chargingStart = nowMs();
     unlockAudio();
@@ -1187,11 +1301,15 @@ export function createSquishyShop({
 
   function cancelCharge() {
     if (!state.charging) return;
+    const ch = state.charging;
+    const now = nowMs();
+    const t = clamp((now - ch.start) / CHARGE_MS, 0, 1);
     state.charging = null;
     setChargeVisible(false);
-    if (state.held) {
-      resetHeldTransform(state.held);
-    }
+    if (state.held === ch.p && ch.p.mode === 'held') {
+      const sq = squeezeFor(ch.p, t, ch.kind, now);
+      startRebound(ch.p, now, sq.xz, sq.y, ch.kind);
+    } else if (state.held) resetHeldTransform(state.held);
     updateHint();
   }
 
@@ -1202,9 +1320,12 @@ export function createSquishyShop({
     const now = nowMs();
     state.charging = null;
     setChargeVisible(false);
-    if (state.held) resetHeldTransform(state.held);
-    if (cancelled || p !== state.held) { updateHint(); return; }
     const t = clamp((now - ch.start) / CHARGE_MS, 0, 1);
+    const sq = squeezeFor(p, t, ch.kind, now);
+    if (state.held === p && p.mode === 'held') {
+      startRebound(p, now, sq.xz, sq.y, ch.kind);
+    }
+    if (cancelled || p !== state.held) { updateHint(); return; }
 
     if (ch.kind === 'knead' || p.state === 'broken') {
       if (t > MIN_HOLD) {
@@ -1237,6 +1358,7 @@ export function createSquishyShop({
 
     const comboBoost = 1 + Math.min(0.3, 0.05 * (state.combo - 1));
     const d = p.def;
+    const fxDef = SQUISH_FX[d.id] || FALLBACK_FX;
     const damage = Math.round(
       (15 + 24 * Math.pow(t, 0.85)) * comboBoost * (crit ? 1.28 : 1) * (1 - (d.hard - 1) * 0.035),
     );
@@ -1250,10 +1372,8 @@ export function createSquishyShop({
 
     if (p.crisp <= 0) {
       p.state = 'broken';
-      p.shell.visible = false;
-      p.core.visible = true;
-      p.core.scale.setScalar(1);
-      spawnCrumbs(worldPoint, 22, d.cat);
+      openShell(p, now);
+      spawnCrumbs(worldPoint, 28, d.cat, [fxDef.color, fxDef.light, fxDef.color]);
       const fx = spawnLiquid(p, worldPoint, 24, 'burst');
       p.leakUntil = now + 1500;
       p.leakNext = now + 70;
@@ -1270,7 +1390,7 @@ export function createSquishyShop({
     } else {
       p.state = p.crisp > 74 ? 'intact' : p.crisp > 42 ? 'cracked' : 'critical';
       addCracks(p, local);
-      spawnCrumbs(worldPoint, crit ? 14 : 8, d.cat);
+      spawnCrumbs(worldPoint, crit ? 15 : 9, d.cat, [fxDef.light, fxDef.color]);
       spawnLiquid(p, worldPoint, crit ? 10 : 6, 'hit');
       playCrunch(crit ? 1.15 : 0.85 + t * 0.2, crit);
       vibrate(crit ? [35, 25, 55] : 26);
@@ -1415,26 +1535,19 @@ export function createSquishyShop({
     }
     if (state.held === p) {
       const s = p.heldScale;
-      const wob = Math.sin(now * 0.035) * t;
-      if (state.charging.kind === 'knead') {
-        p.root.scale.set(s * (1.02 + t * 0.1 + wob * 0.02), s * (1 - t * 0.22), s * (1.02 + t * 0.1 + wob * 0.02));
-      } else {
-        p.root.scale.set(
-          s * (1 + t * 0.11 + Math.abs(wob) * 0.015),
-          s * (1 - t * 0.24),
-          s * (1 + t * 0.11 + Math.abs(wob) * 0.015),
-        );
-      }
+      const sq = squeezeFor(p, t, state.charging.kind, now);
+      p.root.scale.set(s * (1 + sq.xz), s * (1 - sq.y), s * (1 + sq.xz));
       p.root.position.set(
-        HELD_POS.x + Math.sin(now * 0.06) * 0.004 * t,
-        HELD_POS.y - t * 0.015,
-        HELD_POS.z + t * 0.02,
+        HELD_POS.x + Math.sin(now * 0.06) * 0.005 * t,
+        HELD_POS.y - t * 0.022,
+        HELD_POS.z + t * 0.012,
       );
-      p.root.rotation.set(
-        HELD_EULER.x + Math.sin(now * 0.045) * 0.025 * t,
-        HELD_EULER.y - t * 0.16,
-        HELD_EULER.z + Math.sin(now * 0.052) * 0.035 * t,
+      tmpE.set(
+        HELD_EULER.x + Math.sin(now * 0.045) * 0.03 * t,
+        HELD_EULER.y - t * 0.12,
+        HELD_EULER.z + Math.sin(now * 0.052) * 0.04 * t,
       );
+      p.root.quaternion.copy(HELD_QUAT).multiply(tmpQ.setFromEuler(tmpE));
     }
     // live hint text while charging (tick from normal→golden→late)
     if (++uiTimer % 6 === 0) updateHint();
@@ -1453,7 +1566,7 @@ export function createSquishyShop({
       c.mesh.rotation.x += c.spin * dt;
       c.mesh.rotation.z += c.spin * 0.7 * dt;
       const k = Math.max(0, 1 - c.age / c.life);
-      c.mesh.scale.setScalar(c.size * (0.35 + k * 0.65));
+      c.mesh.scale.copy(c.aspect).multiplyScalar(c.size * (0.35 + k * 0.65));
     }
   }
 
@@ -1466,7 +1579,7 @@ export function createSquishyShop({
         p.root.position.lerpVectors(ts.from, binCenter, e);
         p.root.position.y += Math.sin(Math.PI * e) * 0.38;
         p.root.quaternion.slerpQuaternions(ts.fromQ, tmpQ.setFromEuler(tmpE.set(0.7, 1.4, 0.6)), e);
-        p.root.scale.setScalar(1 - e * 0.25);
+        p.root.scale.copy(ts.fromScale || tmpV.set(1, 1, 1)).multiplyScalar(1 - e * 0.25);
         if (k >= 1) {
           if (!ts.hit) {
             ts.hit = true;
@@ -1506,6 +1619,7 @@ export function createSquishyShop({
     updateLeaks(now);
     updateTosses(now);
     updateCharging(now);
+    updateRebound(now);
 
     if (!isWalking()) {
       return;
@@ -1549,6 +1663,8 @@ export function createSquishyShop({
     if (state.held) {
       const p = state.held;
       state.held = null;
+      p.rebound = null;
+      p.breakAnim = null;
       if (p.state === 'broken') {
         // leave it in the bin
         const { wp } = detachToWorld(p);
@@ -1614,7 +1730,7 @@ export function createSquishyShop({
     toss,
     place: (index) => {
       const p = placements[index];
-      if (!p || p.mode !== 'shelf' || !state.held) return false;
+      if (!p || p.mode !== 'shelf' || state.held) return false;
       state.hovered = p;
       return pickUp();
     },
@@ -1625,10 +1741,7 @@ export function createSquishyShop({
       p.crisp = clamp(p.crisp - amount, 0, 100);
       p.hits += 1;
       p.state = p.crisp > 74 ? 'intact' : p.crisp > 42 ? 'cracked' : p.crisp > 0 ? 'critical' : 'broken';
-      if (p.state === 'broken' && p.shell) {
-        p.shell.visible = false;
-        p.core.visible = true;
-      }
+      if (p.state === 'broken' && p.shell.visible) openShell(p, nowMs());
       refreshUI();
       return true;
     },
