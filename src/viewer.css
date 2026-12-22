@@ -244,6 +244,7 @@ body {
   cursor: pointer;
   transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
+.tool { text-decoration: none; }
 .view-btn { padding: 8px 15px; border-radius: 999px; }
 .view-btn:hover, .tool:hover { color: var(--paper); background: rgba(255, 255, 255, 0.065); }
 .view-btn.is-active {
@@ -581,6 +582,7 @@ body.walk-mode .credit {
 body.walk-mode .dock__views,
 body.walk-mode #btnAuto,
 body.walk-mode #btnReplay,
+body.walk-mode .tool--squishy,
 body.walk-mode .dock__rule { display: none; }
 body.walk-mode .dock { gap: 2px; }
 

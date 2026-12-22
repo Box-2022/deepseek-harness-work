@@ -15,6 +15,18 @@
 ![手机竖屏第一视角：左下角是带方向标记的移动摇杆](docs/screenshot-walk-mobile.png)
 ![正面视角：雨丝落在屋顶和雨棚上，檐口流下成串的雨水，中雨的街面带着积水反光](docs/screenshot-front.png)
 
+## 脆皮捏捏 · 夜班手感图鉴
+
+把便利店货架上的六件商品（星屑咖啡罐、蜜桃汽水罐、海盐苏打、抹茶牛奶、月见布丁、葡萄软糖）做成了「脆皮捏捏」：按住蓄力、松手裂壳，爆壳后还能再捏软芯。玩法来自抖音「兴趣卡」里的脆皮捏捏小交互——按住 0.6–0.9 秒松手触发脆响（伤害 +32%），2.4 秒内连击叠加，脆度归零时顶盖弹飞、露出软芯，最后给出「爆汁型 / 脆响型 / 绵密型 / 爆浆型 / 糯叽型」的手感鉴定并点亮夜班图鉴。
+
+- 入口：主查看器底部控制条的「捏捏」，或直接打开 [`squishy.html`](squishy.html)
+- 六件商品全部由 Canvas 2D 现场绘制，裂纹从落点生长；音效由 Web Audio 合成；没有图片或音频文件
+- 图鉴与夜班日志存 `localStorage`；Space/Enter 可按住，`R` 换一件，`M` 开关音效
+- 拆解、数值与资料来源：[`docs/crispy-squishy-analysis.md`](docs/crispy-squishy-analysis.md)
+
+![脆皮捏捏初始画面：货架六件商品、脆度 / 裂纹 / 连击读数与夜班图鉴](docs/screenshot-squishy.png)
+![爆壳后的手感鉴定与飞走的顶盖](docs/screenshot-squishy-broken.png)
+
 ## 打开
 
 **macOS：双击 [`start.command`](start.command)** —— 它会启动本地服务器并自动打开浏览器。终端窗口保持打开即服务器在运行，`Ctrl+C` 或关闭窗口即停止。
@@ -124,6 +136,7 @@ sculta render --scene --view quad --out /tmp/quad.png dist/rainy-corner.sculta
 ## 查看器
 
 - [`index.html`](index.html) — 页面骨架、控制条、加载遮罩
+- [`squishy.html`](squishy.html)、[`src/squishy.js`](src/squishy.js)、[`src/squishy.css`](src/squishy.css) — 脆皮捏捏小玩法（六件商品的 Canvas 插画、裂纹与爆壳粒子、Web Audio 合成音效、图鉴持久化）
 - [`src/viewer.js`](src/viewer.js) — 读取 GLB、相机与轨道控制、程序化雨丝与录音雨声、灯光、bloom 后处理、界面状态、开场组装动画
 - [`src/viewer.css`](src/viewer.css) — 深色玻璃质感界面、响应式、无 JS/加载态
 - [`assets/audio/`](assets/audio/README.md) — 四段雨声循环（CC0 实地录音，含来源与处理说明）
@@ -138,6 +151,8 @@ sculta render --scene --view quad --out /tmp/quad.png dist/rainy-corner.sculta
 ```
 index.html              新查看器
 src/viewer.{js,css}     新查看器逻辑与样式
+squishy.html            脆皮捏捏 · 夜班手感图鉴
+src/squishy.{js,css}    六件商品的脆皮捏捏交互与样式
 src/sculta/             9 个 Sculta 模型模块（全部几何在此）
 dist/                   构建产物：GLB / STL / 3MF / STEP / SVG / PNG / 单文件 .sculta
 build.py                拼接 + Sculta 严格校验 + 全格式导出
@@ -161,6 +176,7 @@ python3 build.py               # rebuild all exports with Sculta 0.4.7
 ```
 
 - **Controls:** drag to orbit, wheel/pinch to zoom, double-click to reset; `1/2/3` corner/front/top views; `Space` auto-orbit; `R` rain level; `M` rain sound on/off; `A` replay the assembly intro; `F` fullscreen; `V` toggles first-person walk mode (or use the "入店" button).
+- **Crispy squishy:** the dock's 「捏捏」 link opens [`squishy.html`](squishy.html), a playable "crispy squishy" version of six store products (coffee can, peach soda, sea-salt soda, matcha milk, moon pudding, grape gummy). Hold to charge, release to crack from the touch point, hit the 0.6–0.9 s crispy window for +32% damage and build a 2.4 s combo; break the shell, squish the soft core, and collect six verdicts in the night-shift archive. All artwork is procedural Canvas 2D, all sounds are synthesized with Web Audio, and the archive lives in `localStorage`. The breakdown and sources are in [`docs/crispy-squishy-analysis.md`](docs/crispy-squishy-analysis.md).
 - **First-person walking:** `W A S D` / arrow keys move, `Shift` hurries, drag or the mouse looks around, `Esc` or `V` exits. On desktop the pointer locks for mouse look (Esc releases it); phones and touch-capable hybrids get a labelled, directional touch joystick while another finger can look around. The two glass entrance leaves slide open as you approach, and the shelving, coolers, checkout and street furniture block movement with simple footprint colliders. Approaching the storefront gently dials the warm lights, emissive materials and bloom down so labels and products stay readable; the look restores as you walk back out or leave walk mode. `R`, `M` and `F` still work while walking. Rain splashes stay on the roofs, while the eaves now pour runoff that scales with the selected rain level (denser, longer and faster streams in heavier rain). More water gathers on the street the longer it rains — each rain level has its own storage capacity and fill rate, and falling back to lighter rain lets the street drain gradually. Darker, glossier paving and larger puddles with more ripples follow the accumulating wetness.
 - **URL params:** `?view=corner|front|top`, `?rain=0|1|2`, `?sound=0|1`, `?walk=1`, `?still=1`, `?noanim=1`, `?ui=0`.
 - **Rebuild:** `build.py` bundles `src/sculta/*.sculta` into `dist/rainy-corner.sculta` and runs one strict `sculta eval --scene` pass that writes GLB, STL, 3MF, STEP, `preview.png` and `blueprint.svg` (about 1.3 s). Set `SCULTA_BIN` to use a specific Sculta binary, otherwise the script uses `sculta` from `PATH` or falls back to `npx sculta-3d@0.4.7`.
