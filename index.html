@@ -8,6 +8,7 @@
 <title>雨夜のコンビニ — Rainy Corner · Sculta Edition</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./src/viewer.css">
+<link rel="stylesheet" href="./src/crisp-shop.css">
 <script type="importmap">
 {
   "imports": {
@@ -61,10 +62,6 @@
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 7.5h3.2L10.9 4v12L6.4 12.5H3.2z"/><path class="sound-wave" d="M13.4 7.4a3.7 3.7 0 0 1 0 5.2M15.7 5.1a7 7 0 0 1 0 9.8"/><path class="sound-slash" d="M4 3.4 16.4 16.6"/></svg>
     <span>雨声</span>
   </button>
-  <a class="tool tool--squishy" href="./squishy.html" aria-label="脆皮捏捏" title="脆皮捏捏 · 夜班手感图鉴">
-    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.6 8.2c1.1-1.7 3-2.6 5.4-2.6s4.3.9 5.4 2.6c.8 1.2.8 2.4 0 3.6-1.1 1.7-3 2.6-5.4 2.6s-4.3-.9-5.4-2.6c-.8-1.2-.8-2.4 0-3.6z"/><path d="M4.4 8.5 2.6 7.6M15.6 8.5l1.8-.9M4.4 11.5l-1.8.9M15.6 11.5l1.8.9"/></svg>
-    <span>捏捏</span>
-  </a>
   <button type="button" class="tool" id="btnReplay" aria-label="重播组装" title="重播组装动画（A）">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.6 7.2A6.8 6.8 0 1 1 3.4 12"/><path d="M3.4 3.4v4.2h4.2"/></svg>
     <span>重组</span>
@@ -87,9 +84,10 @@
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动
     <span>·</span> <kbd>Shift</kbd> 快走
     <span>·</span> 拖动或鼠标环顾
+    <span>·</span> 对准货架 · 左键拿起、按住蓄力
     <span>·</span> <kbd>Esc</kbd> 离开
   </p>
-  <p class="walk-hud__touch">左下摇杆移动 <span>·</span> 拖动屏幕环顾 <span>·</span> 点「离开」返回</p>
+  <p class="walk-hud__touch">左下摇杆移动 <span>·</span> 拖动屏幕环顾 <span>·</span> 右侧按钮拿起、捏捏</p>
 </div>
 <div class="walk-reticle" data-ui aria-hidden="true"></div>
 <div class="walk-stick" id="walkStick" data-ui role="group" aria-label="移动摇杆，按住并拖动">
@@ -100,6 +98,44 @@
     </svg>
     <span class="walk-stick__nub" id="walkStickNub"></span>
   </div>
+</div>
+
+<!-- CRISP LAB · in-store crispy squishy HUD (walk mode only) -->
+<section class="crisp-layer crisp-mark" data-ui aria-label="脆皮捏捏进度">
+  <p class="crisp-mark__eyebrow">CRISP LAB · IN-STORE</p>
+  <h2 class="crisp-mark__title">脆皮捏捏</h2>
+  <p class="crisp-mark__sub">星マート夜班 · 把货架捏成今天的样子</p>
+  <p class="crisp-mark__count">
+    <span>已发现 <b id="crispFound">00</b> / 24</span>
+    <span>已捏坏 <b id="crispBroken">0</b> 次</span>
+  </p>
+</section>
+
+<aside class="crisp-layer crisp-card" id="crispCard" data-ui data-state="idle" aria-label="当前商品">
+  <p class="crisp-card__eyebrow"><span id="crispCat">CRISP LAB · 脆皮小铺</span><span id="crispCode">24 FLAVOURS</span></p>
+  <h2 class="crisp-card__name"><span id="crispName">货架上的小东西</span><em id="crispEn">PICK · HOLD · RELEASE</em></h2>
+  <p class="crisp-card__spec" id="crispSpec">24 款脆皮捏捏 · 全部可以捏</p>
+  <p class="crisp-card__note" id="crispNote">走近货架，对准一样东西，按左键把它拿起来。捏碎以后可以丢进门口的脆屑回收桶。</p>
+  <div class="crisp-card__stats">
+    <div><b id="crispScore">—</b><span>脆度</span></div>
+    <div><b id="crispCracks">—</b><span>裂纹</span></div>
+    <div><b id="crispCombo">×0</b><span>连击</span></div>
+  </div>
+  <div class="crisp-meter" aria-hidden="true"><span id="crispMeterFill"></span></div>
+</aside>
+
+<p class="crisp-layer crisp-hint" id="crispHint" data-ui aria-live="polite">走近货架，对准脆皮捏捏 · 左键拿起</p>
+
+<div class="crisp-charge" id="crispCharge" data-ui aria-hidden="true">
+  <p class="crisp-charge__labels"><span id="crispChargeLabel">蓄力中…</span><b>松开 · 脆响</b></p>
+  <div class="crisp-charge__track"><span class="crisp-charge__fill" id="crispChargeFill"></span></div>
+</div>
+
+<p class="crisp-toast" id="crispToast" data-ui role="status" aria-live="polite"></p>
+
+<div class="crisp-actions" data-ui aria-label="捏捏操作">
+  <button type="button" class="crisp-btn crisp-btn--primary" id="crispPrimary" disabled><span id="crispPrimaryLabel">找一找</span></button>
+  <button type="button" class="crisp-btn" id="crispReturn" disabled>放回 <small>E</small></button>
 </div>
 
 <p class="hint" data-ui>拖拽旋转 <span>·</span> 滚轮缩放 <span>·</span> 双击复位 <span>·</span> 1 2 3 切换视角 <span>·</span> V 入店</p>

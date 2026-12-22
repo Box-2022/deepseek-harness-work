@@ -582,7 +582,6 @@ body.walk-mode .credit {
 body.walk-mode .dock__views,
 body.walk-mode #btnAuto,
 body.walk-mode #btnReplay,
-body.walk-mode .tool--squishy,
 body.walk-mode .dock__rule { display: none; }
 body.walk-mode .dock { gap: 2px; }
 

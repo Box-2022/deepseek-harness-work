@@ -20,6 +20,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createSquishyShop } from './squishy-shop.js';
 
 /* --------------------------------------------------------------------------
    DOM handles & flags
@@ -1255,6 +1256,7 @@ function updateEaveDrips(dt) {
 
 let model = null;
 let meshNodeCount = 0;
+let crispShop = null;
 
 const assemblyOrder = [
   'base',
@@ -1448,6 +1450,16 @@ loader.load(
     setupWeather(model);
     prepareAssembly();
     setupDoor();
+    crispShop = createSquishyShop({
+      scene,
+      camera,
+      model,
+      canvas,
+      body,
+      isWalking: () => walk.active,
+      onExitWalk: () => leaveWalk(),
+    });
+    for (const box of crispShop.colliders) WALK_COLLIDERS.push(box);
     btnWalk.disabled = false;
 
     if (noAnim) {
@@ -1764,6 +1776,7 @@ function enterWalk({ lock = true } = {}) {
 function leaveWalk() {
   if (!walk.active) return;
   walk.active = false;
+  crispShop?.onLeaveWalk();
   walk.keys.clear();
   walk.look = null;
   walk.stickX = 0;
@@ -2199,6 +2212,7 @@ function frame() {
   else updateCamera(now);
   updateDoor(dt);
   updateWalkLighting(dt);
+  if (crispShop) crispShop.update(dt, now);
   updateAssembly(now);
   updateRain(dt);
   updateWetness(dt);
@@ -2228,6 +2242,9 @@ window.__diorama = {
   },
   get model() {
     return model;
+  },
+  get shop() {
+    return crispShop ? crispShop.api : null;
   },
   get meshNodeCount() {
     return meshNodeCount;
@@ -2278,4 +2295,26 @@ window.__diorama = {
   replayAssembly,
   enterWalk,
   leaveWalk,
+  setWalkPose({ x = walk.x, z = walk.z, yaw = walk.yaw, pitch = walk.pitch, lookAt = null } = {}) {
+    if (!walk.active) return false;
+    walk.x = clamp(Number(x) || 0, WALK_BOUNDS.minX, WALK_BOUNDS.maxX);
+    walk.z = clamp(Number(z) || 0, WALK_BOUNDS.minZ, WALK_BOUNDS.maxZ);
+    walk.vx = 0;
+    walk.vz = 0;
+    walk.groundY = groundHeightAt(walk.z);
+    if (Array.isArray(lookAt) && lookAt.length === 3) {
+      const dx = lookAt[0] - walk.x;
+      const dy = lookAt[1] - (walk.groundY + WALK_EYE);
+      const dz = lookAt[2] - walk.z;
+      walk.yaw = Math.atan2(-dx, -dz);
+      walk.pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.15, 1.15);
+    } else {
+      walk.yaw = Number(yaw) || 0;
+      walk.pitch = clamp(Number(pitch) || 0, -1.15, 1.15);
+    }
+    camera.position.set(walk.x, walk.groundY + WALK_EYE, walk.z);
+    camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
+    camera.updateMatrixWorld();
+    return true;
+  },
 };

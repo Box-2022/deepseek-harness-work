@@ -12,20 +12,22 @@
 
 ![第一视角入店，双扇玻璃门正在滑开](docs/screenshot-walk.png)
 ![第一视角在货架前，商品在柔和灯光下清晰可辨](docs/screenshot-walk-interior.png)
-![手机竖屏第一视角：左下角是带方向标记的移动摇杆](docs/screenshot-walk-mobile.png)
+![手机竖屏第一视角：右上角是蜜柑卡片，左下角是移动摇杆，右侧是拿起 / 放回按钮](docs/screenshot-walk-mobile.png)
 ![正面视角：雨丝落在屋顶和雨棚上，檐口流下成串的雨水，中雨的街面带着积水反光](docs/screenshot-front.png)
 
-## 脆皮捏捏 · 夜班手感图鉴
+## 脆皮捏捏 · 货架上的 24 件
 
-把便利店货架上的六件商品（星屑咖啡罐、蜜桃汽水罐、海盐苏打、抹茶牛奶、月见布丁、葡萄软糖）做成了「脆皮捏捏」：按住蓄力、松手裂壳，爆壳后还能再捏软芯。玩法来自抖音「兴趣卡」里的脆皮捏捏小交互——按住 0.6–0.9 秒松手触发脆响（伤害 +32%），2.4 秒内连击叠加，脆度归零时顶盖弹飞、露出软芯，最后给出「爆汁型 / 脆响型 / 绵密型 / 爆浆型 / 糯叽型」的手感鉴定并点亮夜班图鉴。
+捏捏不再是单独页面，而是住进了店里：走进「雨夜のコンビニ」，四组货架上的旧商品换成了 **24 款「脆皮捏捏」**——水果：蜜柑、蜜桃、草莓、葡萄、青苹果、柠檬；蔬菜：番茄、奶油生菜、水果黄瓜、胡萝卜、紫皮洋葱、甜玉米；甜点：草莓奶油杯、月见布丁、奶油夹心面包、草莓糖霜甜甜圈、葡式蛋挞、抹茶大福；冰饮：蜜桃汽水、海盐苏打、抹茶牛奶、冰咖啡、莓果气泡水、乳酸菌小饮。同一款会在货架上摆几份，四组货架共 **122 件**；货架牌换成了「捏捏果园 / 捏捏菜园 / 捏捏甜品屋 / 捏捏冰饮」。
 
-- 入口：主查看器底部控制条的「捏捏」，或直接打开 [`squishy.html`](squishy.html)
-- 六件商品全部由 Canvas 2D 现场绘制，裂纹从落点生长；音效由 Web Audio 合成；没有图片或音频文件
-- 图鉴与夜班日志存 `localStorage`；Space/Enter 可按住，`R` 换一件，`M` 开关音效
-- 拆解、数值与资料来源：[`docs/crispy-squishy-analysis.md`](docs/crispy-squishy-analysis.md)
+- 第一视角走到货架前，准星对准即可按左键拿起；按住蓄力、松手捏碎。蓄力条的金色区间会触发「咔——」的黄金脆响，2.6 秒内连续捏同一个会叠连击；不到蓄力条 12% 的轻点不结算。每件商品有自己的薄壳厚度、硬度、手感和 24 款图鉴条目。
+- 壳还完整时，按 `E` / 右键放回原处。**已经捏碎、露出软芯的不能放回**：走到门口右侧的「脆屑回收桶」前，把准星对准桶再按左键 / `E` 丢掉，1.5 秒后该位置会补上一件新的。拿着完好商品时对准桶不会出现「丢掉」，`toss` 也会拒绝并提示「先捏一捏」。
+- 脆度归零时外壳裂开、露出软芯，并从破口溅出对应商品的内里：蜜柑橘汁带籽、番茄汁、草莓 / 甜甜圈果酱、奶油杯 / 夹心面包 / 大福的奶油、布丁 / 蛋挞的蛋奶、汽水的气泡、抹茶牛奶的奶液……捏完后还能继续按住揉软芯，会再挤出一股夹心。
+- 右上角是当前商品的「脆度 / 裂纹 / 连击」卡片、内里说明和 24 款图鉴进度；左上角记录已发现与已捏坏。进度存在 `localStorage`（`hoshi-crisp-lab-v2`）。触屏界面会多出「按住捏 / 放回」按钮与「丢掉」动作。脆响、裂壳、揉软芯的音效由 Web Audio 现场合成；没有图片或音频文件。
+- 玩法拆解、数值与资料来源：[`docs/crispy-squishy-analysis.md`](docs/crispy-squishy-analysis.md)
 
-![脆皮捏捏初始画面：货架六件商品、脆度 / 裂纹 / 连击读数与夜班图鉴](docs/screenshot-squishy.png)
-![爆壳后的手感鉴定与飞走的顶盖](docs/screenshot-squishy-broken.png)
+![第一视角对准捏捏果园：货架上摆着 24 款脆皮捏捏，右上角是当前商品卡片](docs/screenshot-crisp-shop.png)
+![蜜柑被捏碎：橘汁、果肉籽和碎壳一起溅开](docs/screenshot-crisp-broken.png)
+![草莓奶油杯被捏碎：奶油、草莓果肉和碎壳炸开，卡片显示内里是草莓奶油](docs/screenshot-crisp-cream.png)
 
 ## 打开
 
@@ -136,7 +138,8 @@ sculta render --scene --view quad --out /tmp/quad.png dist/rainy-corner.sculta
 ## 查看器
 
 - [`index.html`](index.html) — 页面骨架、控制条、加载遮罩
-- [`squishy.html`](squishy.html)、[`src/squishy.js`](src/squishy.js)、[`src/squishy.css`](src/squishy.css) — 脆皮捏捏小玩法（六件商品的 Canvas 插画、裂纹与爆壳粒子、Web Audio 合成音效、图鉴持久化）
+- [`src/squishy-products.js`](src/squishy-products.js) — 24 款脆皮捏捏的 3D 造型（Three.js 低模 + Canvas 标签）与流心元数据
+- [`src/squishy-shop.js`](src/squishy-shop.js)、[`src/crisp-shop.css`](src/crisp-shop.css) — 店内货架上的脆皮捏捏：摆放、准星拿取、蓄力裂壳、流心、回收桶、图鉴与 HUD
 - [`src/viewer.js`](src/viewer.js) — 读取 GLB、相机与轨道控制、程序化雨丝与录音雨声、灯光、bloom 后处理、界面状态、开场组装动画
 - [`src/viewer.css`](src/viewer.css) — 深色玻璃质感界面、响应式、无 JS/加载态
 - [`assets/audio/`](assets/audio/README.md) — 四段雨声循环（CC0 实地录音，含来源与处理说明）
@@ -151,8 +154,9 @@ sculta render --scene --view quad --out /tmp/quad.png dist/rainy-corner.sculta
 ```
 index.html              新查看器
 src/viewer.{js,css}     新查看器逻辑与样式
-squishy.html            脆皮捏捏 · 夜班手感图鉴
-src/squishy.{js,css}    六件商品的脆皮捏捏交互与样式
+src/squishy-products.js 24 款脆皮捏捏的 3D 造型与流心数据
+src/squishy-shop.js     店内货架摆放、拿取 / 蓄力 / 裂壳 / 流心 / 图鉴
+src/crisp-shop.css      脆皮捏捏 HUD 与触屏操作样式
 src/sculta/             9 个 Sculta 模型模块（全部几何在此）
 dist/                   构建产物：GLB / STL / 3MF / STEP / SVG / PNG / 单文件 .sculta
 build.py                拼接 + Sculta 严格校验 + 全格式导出
@@ -176,7 +180,7 @@ python3 build.py               # rebuild all exports with Sculta 0.4.7
 ```
 
 - **Controls:** drag to orbit, wheel/pinch to zoom, double-click to reset; `1/2/3` corner/front/top views; `Space` auto-orbit; `R` rain level; `M` rain sound on/off; `A` replay the assembly intro; `F` fullscreen; `V` toggles first-person walk mode (or use the "入店" button).
-- **Crispy squishy:** the dock's 「捏捏」 link opens [`squishy.html`](squishy.html), a playable "crispy squishy" version of six store products (coffee can, peach soda, sea-salt soda, matcha milk, moon pudding, grape gummy). Hold to charge, release to crack from the touch point, hit the 0.6–0.9 s crispy window for +32% damage and build a 2.4 s combo; break the shell, squish the soft core, and collect six verdicts in the night-shift archive. All artwork is procedural Canvas 2D, all sounds are synthesized with Web Audio, and the archive lives in `localStorage`. The breakdown and sources are in [`docs/crispy-squishy-analysis.md`](docs/crispy-squishy-analysis.md).
+- **Crispy squishy in the store:** the old six-item canvas toy has moved into the first-person shop. Four displays now hold 24 crispy-squishy flavours — six fruit, six vegetables, six sweets and six chilled drinks, 122 pieces in all, with their old shelf signs replaced by 捏捏果园 / 捏捏菜园 / 捏捏甜品屋 / 捏捏冰饮. Aim and left-click to pick one up, hold to charge, release to crack it; the golden band of the charge bar lands a crisp hit and a 2.6 s combo raises damage. An intact shell can be returned with `E` / right-click; a broken one cannot — carry the soft core to the 「脆屑回收桶」 by the door and left-click / `E` to drop it, and a fresh piece restocks there 1.5 s later. Breaking reveals the core and splashes the appropriate filling: mandarin juice with seeds, tomato juice, strawberry / doughnut jam, cream from the cream cup, sandwich bread and daifuku, custard from the pudding and egg tart, bubbles from sodas and milk from the milk drinks. You can keep kneading a core for another squeeze. The top-right readout shows crispness, cracks, combo, filling name and the 24-flavour archive (stored under `hoshi-crisp-lab-v2` in `localStorage`); touch devices get hold / return / drop buttons. Artwork is procedural Three.js geometry, sounds are Web Audio; see [`docs/crispy-squishy-analysis.md`](docs/crispy-squishy-analysis.md).
 - **First-person walking:** `W A S D` / arrow keys move, `Shift` hurries, drag or the mouse looks around, `Esc` or `V` exits. On desktop the pointer locks for mouse look (Esc releases it); phones and touch-capable hybrids get a labelled, directional touch joystick while another finger can look around. The two glass entrance leaves slide open as you approach, and the shelving, coolers, checkout and street furniture block movement with simple footprint colliders. Approaching the storefront gently dials the warm lights, emissive materials and bloom down so labels and products stay readable; the look restores as you walk back out or leave walk mode. `R`, `M` and `F` still work while walking. Rain splashes stay on the roofs, while the eaves now pour runoff that scales with the selected rain level (denser, longer and faster streams in heavier rain). More water gathers on the street the longer it rains — each rain level has its own storage capacity and fill rate, and falling back to lighter rain lets the street drain gradually. Darker, glossier paving and larger puddles with more ripples follow the accumulating wetness.
 - **URL params:** `?view=corner|front|top`, `?rain=0|1|2`, `?sound=0|1`, `?walk=1`, `?still=1`, `?noanim=1`, `?ui=0`.
 - **Rebuild:** `build.py` bundles `src/sculta/*.sculta` into `dist/rainy-corner.sculta` and runs one strict `sculta eval --scene` pass that writes GLB, STL, 3MF, STEP, `preview.png` and `blueprint.svg` (about 1.3 s). Set `SCULTA_BIN` to use a specific Sculta binary, otherwise the script uses `sculta` from `PATH` or falls back to `npx sculta-3d@0.4.7`.
