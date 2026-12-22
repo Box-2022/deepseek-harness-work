@@ -391,10 +391,11 @@ controls.update();
    -------------------------------------------------------------------------- */
 
 const RAIN_LEVELS = [
-  { name: '细雨', count: 800, opacity: 0.24, speed: 0.9, wetness: 0.34, roofSplashes: 34 },
-  { name: '中雨', count: 1600, opacity: 0.32, speed: 1.0, wetness: 0.66, roofSplashes: 68 },
-  { name: '暴雨', count: 2800, opacity: 0.43, speed: 1.15, wetness: 1.0, roofSplashes: 120 },
+  { name: '细雨', count: 800, opacity: 0.24, speed: 0.9, capacity: 0.46, fillRate: 0.01, eaveFlow: 0.5, roofSplashes: 34 },
+  { name: '中雨', count: 1600, opacity: 0.32, speed: 1.0, capacity: 0.78, fillRate: 0.018, eaveFlow: 0.8, roofSplashes: 68 },
+  { name: '暴雨', count: 2800, opacity: 0.43, speed: 1.15, capacity: 1.0, fillRate: 0.03, eaveFlow: 1.0, roofSplashes: 120 },
 ];
+const RAIN_DRAIN_RATE = 0.06;
 const RAIN_MAX = Math.max(...RAIN_LEVELS.map((l) => l.count));
 const rainGeo = new THREE.BufferGeometry();
 const rainPositions = new Float32Array(RAIN_MAX * 6);
@@ -431,17 +432,15 @@ let rainLevel = (() => {
   const q = Number.parseInt(params.get('rain') ?? '1', 10);
   return Number.isFinite(q) ? clamp(q, 0, RAIN_LEVELS.length - 1) : 1;
 })();
-// Ground wetness follows the selected rain level. Changing the selector eases
-// this value towards its new target instead of snapping the whole street from
-// damp to soaked in one frame.
-let rainWetnessTarget = RAIN_LEVELS[rainLevel].wetness;
-let rainWetness = rainWetnessTarget;
+// Street water is a small reservoir: it starts nearly dry and fills over time.
+// Heavier rain fills it faster and to a higher level. When the rain eases the
+// water drains back down to the new, lower capacity instead of vanishing.
+let rainWetness = 0.12;
 
 function applyRainLevel() {
   const level = RAIN_LEVELS[rainLevel];
   rainGeo.setDrawRange(0, level.count * 2);
   rainMaterial.opacity = level.opacity;
-  rainWetnessTarget = level.wetness;
   rainLabel.textContent = level.name;
   btnRain.setAttribute('aria-label', `切换雨量（当前：${level.name}）`);
 }
@@ -816,15 +815,16 @@ const ROOF_SPLASH_MAX = 128;
 const eaveSegments = [];
 let eaveTotalLength = 0;
 const eaveDrips = [];
-let eaveGeo = null;
 let eaveLines = null;
 let eaveMaterial = null;
 let eaveActive = 0;
-const EAVE_DRIP_MAX = 96;
+let eaveFlow = 0;
+const EAVE_DRIP_MAX = 150;
 
 const _weatherV1 = new THREE.Vector3();
 const _weatherV2 = new THREE.Vector3();
 const _weatherMatrix = new THREE.Matrix4();
+const _weatherQuat = new THREE.Quaternion();
 const _weatherColor = new THREE.Color();
 const _splashColor = new THREE.Color(0.68, 0.82, 1.0);
 const _splashZero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -841,6 +841,11 @@ function roofSurfaceHeightAt(x, z) {
     if (h !== null && (best === null || h > best)) best = h;
   }
   return best;
+}
+
+function currentEaveFlow() {
+  const level = RAIN_LEVELS[rainLevel];
+  return clamp(level.eaveFlow * (0.55 + 0.45 * rainWetness), 0, 1);
 }
 
 function setupWeather(model) {
@@ -1064,22 +1069,37 @@ function setupWeather(model) {
   addBoxEaves('house_roof', ['front', 'back', 'left', 'right'], 0.08);
 
   if (eaveTotalLength > 0) {
-    eaveGeo = new THREE.BufferGeometry();
-    eaveGeo.setAttribute(
-      'position',
-      new THREE.BufferAttribute(new Float32Array(EAVE_DRIP_MAX * 2 * 3), 3),
-    );
-    eaveMaterial = new THREE.LineBasicMaterial({
-      color: 0xb4cdef,
+    const dropGeo = new THREE.CylinderGeometry(0.007, 0.012, 1, 5, 1, true);
+    const fade = document.createElement('canvas');
+    fade.width = 8;
+    fade.height = 64;
+    const fadeCtx = fade.getContext('2d');
+    const fadeGradient = fadeCtx.createLinearGradient(0, 0, 0, 64);
+    fadeGradient.addColorStop(0, 'rgb(0, 0, 0)');
+    fadeGradient.addColorStop(0.15, 'rgb(120, 120, 120)');
+    fadeGradient.addColorStop(0.5, 'rgb(255, 255, 255)');
+    fadeGradient.addColorStop(0.82, 'rgb(230, 230, 230)');
+    fadeGradient.addColorStop(1, 'rgb(20, 20, 20)');
+    fadeCtx.fillStyle = fadeGradient;
+    fadeCtx.fillRect(0, 0, 8, 64);
+    const fadeMap = new THREE.CanvasTexture(fade);
+    fadeMap.wrapS = THREE.ClampToEdgeWrapping;
+    fadeMap.wrapT = THREE.ClampToEdgeWrapping;
+    eaveMaterial = new THREE.MeshBasicMaterial({
+      color: 0xb9d2f0,
+      alphaMap: fadeMap,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.36,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      fog: true,
     });
-    eaveLines = new THREE.LineSegments(eaveGeo, eaveMaterial);
-    eaveLines.name = 'eave-drips';
+    eaveLines = new THREE.InstancedMesh(dropGeo, eaveMaterial, EAVE_DRIP_MAX);
+    eaveLines.name = 'eave-runoff';
+    eaveLines.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     eaveLines.frustumCulled = false;
     eaveLines.renderOrder = 4;
+    eaveLines.count = 0;
     weatherFxGroup.add(eaveLines);
     for (let i = 0; i < EAVE_DRIP_MAX; i++) {
       const drip = { x: 0, z: 0, y: 0, topY: 0, len: 0.2, speed: 9, floorY: 0.19 };
@@ -1090,6 +1110,7 @@ function setupWeather(model) {
 
   weather.ready = true;
   updateWetness(0);
+  updateEaveDrips(0);
 }
 
 function pickEaveSegment() {
@@ -1110,8 +1131,9 @@ function resetEaveDrip(drip, scatter = false) {
   drip.z = seg.az + (seg.bz - seg.az) * t;
   drip.topY = seg.y;
   drip.floorY = 0.19;
-  drip.len = 0.14 + Math.random() * 0.24;
-  drip.speed = 7.5 + Math.random() * 3.5;
+  const flow = currentEaveFlow();
+  drip.len = 0.12 + Math.random() * 0.2 + flow * 0.32;
+  drip.speed = (7.5 + Math.random() * 3.5) * (0.85 + flow * 0.25);
   if (scatter) {
     const span = Math.max(0.05, seg.y - drip.len - drip.floorY);
     drip.y = drip.floorY + Math.random() * span;
@@ -1134,8 +1156,12 @@ function spawnRoofSplash(prewarm = false) {
 
 function updateWetness(dt) {
   if (!weather.ready) return;
-  rainWetness += (rainWetnessTarget - rainWetness) * (1 - Math.exp(-1.4 * dt));
-  if (Math.abs(rainWetnessTarget - rainWetness) < 0.001) rainWetness = rainWetnessTarget;
+  const level = RAIN_LEVELS[rainLevel];
+  if (rainWetness < level.capacity) {
+    rainWetness = Math.min(level.capacity, rainWetness + level.fillRate * dt);
+  } else if (rainWetness > level.capacity) {
+    rainWetness = Math.max(level.capacity, rainWetness - RAIN_DRAIN_RATE * dt);
+  }
   const w = rainWetness;
 
   for (const rec of weather.groundMaterials) {
@@ -1202,27 +1228,25 @@ function updateRoofSplashes(dt) {
 }
 
 function updateEaveDrips(dt) {
-  if (!eaveLines || !eaveGeo) return;
-  const active = Math.round(
-    10 + (EAVE_DRIP_MAX - 10) * Math.pow(clamp(rainWetness, 0, 1), 1.1),
-  );
+  if (!eaveLines) return;
+  const flow = currentEaveFlow();
+  eaveFlow = flow;
+  const active = Math.round(4 + (EAVE_DRIP_MAX - 4) * Math.pow(flow, 1.25));
   eaveActive = active;
-  const pos = eaveGeo.attributes.position.array;
   for (let i = 0; i < EAVE_DRIP_MAX; i++) {
     const d = eaveDrips[i];
     d.y -= d.speed * dt;
     if (d.y < d.floorY) resetEaveDrip(d);
-    const o = i * 6;
-    pos[o] = d.x;
-    pos[o + 1] = d.y;
-    pos[o + 2] = d.z;
-    pos[o + 3] = d.x;
-    pos[o + 4] = Math.min(d.topY, d.y + d.len);
-    pos[o + 5] = d.z;
+    const y = Math.max(d.floorY, d.y);
+    const length = Math.max(0.001, Math.min(d.len, d.topY - y));
+    _weatherV1.set(d.x, y + length * 0.5, d.z);
+    _weatherV2.set(0.8 + flow * 0.7, length, 0.8 + flow * 0.7);
+    _weatherMatrix.compose(_weatherV1, _weatherQuat, _weatherV2);
+    eaveLines.setMatrixAt(i, _weatherMatrix);
   }
-  eaveGeo.setDrawRange(0, active * 2);
-  eaveGeo.attributes.position.needsUpdate = true;
-  eaveMaterial.opacity = 0.28 + 0.24 * rainWetness;
+  eaveLines.count = active;
+  eaveLines.instanceMatrix.needsUpdate = true;
+  eaveMaterial.opacity = 0.36 + 0.32 * flow;
 }
 
 /* --------------------------------------------------------------------------
@@ -2215,8 +2239,10 @@ window.__diorama = {
       autoRotate: controls.autoRotate,
       rain: RAIN_LEVELS[rainLevel].name,
       wetness: Number(rainWetness.toFixed(3)),
+      wetnessCap: RAIN_LEVELS[rainLevel].capacity,
       roofSplashes: roofSplashActive,
       eaveDrips: eaveActive,
+      eaveFlow: Number(eaveFlow.toFixed(2)),
       sound: soundEnabled ? 'on' : 'off',
       soundContext: rainAudio ? rainAudio.ctx.state : 'none',
       assembling: !!assembly,
@@ -2239,6 +2265,15 @@ window.__diorama = {
   setView,
   setAutoRotate,
   cycleRain,
+  advanceRain(seconds) {
+    let left = clamp(Number(seconds) || 0, 0, 600);
+    while (left > 0) {
+      const step = Math.min(left, 0.25);
+      updateWetness(step);
+      left -= step;
+    }
+    updateEaveDrips(0);
+  },
   toggleSound,
   replayAssembly,
   enterWalk,
