@@ -391,9 +391,9 @@ controls.update();
    -------------------------------------------------------------------------- */
 
 const RAIN_LEVELS = [
-  { name: '细雨', count: 800, opacity: 0.24, speed: 0.9 },
-  { name: '中雨', count: 1600, opacity: 0.32, speed: 1.0 },
-  { name: '暴雨', count: 2800, opacity: 0.43, speed: 1.15 },
+  { name: '细雨', count: 800, opacity: 0.24, speed: 0.9, wetness: 0.34, roofSplashes: 34 },
+  { name: '中雨', count: 1600, opacity: 0.32, speed: 1.0, wetness: 0.66, roofSplashes: 68 },
+  { name: '暴雨', count: 2800, opacity: 0.43, speed: 1.15, wetness: 1.0, roofSplashes: 120 },
 ];
 const RAIN_MAX = Math.max(...RAIN_LEVELS.map((l) => l.count));
 const rainGeo = new THREE.BufferGeometry();
@@ -431,11 +431,17 @@ let rainLevel = (() => {
   const q = Number.parseInt(params.get('rain') ?? '1', 10);
   return Number.isFinite(q) ? clamp(q, 0, RAIN_LEVELS.length - 1) : 1;
 })();
+// Ground wetness follows the selected rain level. Changing the selector eases
+// this value towards its new target instead of snapping the whole street from
+// damp to soaked in one frame.
+let rainWetnessTarget = RAIN_LEVELS[rainLevel].wetness;
+let rainWetness = rainWetnessTarget;
 
 function applyRainLevel() {
   const level = RAIN_LEVELS[rainLevel];
   rainGeo.setDrawRange(0, level.count * 2);
   rainMaterial.opacity = level.opacity;
+  rainWetnessTarget = level.wetness;
   rainLabel.textContent = level.name;
   btnRain.setAttribute('aria-label', `切换雨量（当前：${level.name}）`);
 }
@@ -445,6 +451,12 @@ function cycleRain() {
   rainLevel = (rainLevel + 1) % RAIN_LEVELS.length;
   applyRainLevel();
   applyRainSoundLevel();
+}
+
+function resetRainDrop(d) {
+  d.y = 17 + Math.random() * 4;
+  d.x = (Math.random() - 0.5) * 34;
+  d.z = (Math.random() - 0.5) * 34;
 }
 
 function updateRain(dt) {
@@ -457,16 +469,20 @@ function updateRain(dt) {
     d.x += RAIN_WIND_X * dt;
     d.z += RAIN_WIND_Z * dt;
     if (d.y < -1.15) {
-      d.y = 17 + Math.random() * 4;
-      d.x = (Math.random() - 0.5) * 34;
-      d.z = (Math.random() - 0.5) * 34;
+      resetRainDrop(d);
+    }
+    let roofY = roofSurfaceHeightAt(d.x, d.z);
+    if (roofY !== null && d.y <= roofY) {
+      resetRainDrop(d);
+      roofY = roofSurfaceHeightAt(d.x, d.z);
     }
     const o = i * 6;
     const tTop = d.len / d.speed;
-    /* keep the store footprint dry (rain should not fall through the roof) */
+    /* Roof and canopy surfaces stop the drops; only areas without any overhead
+       cover stay dry inside the store footprint. */
     const insideStore =
       d.x > -6.25 && d.x < 4.65 && d.z > -6.85 && d.z < 1.05;
-    if (insideStore) {
+    if (insideStore && roofY === null) {
       rainPositions[o] = rainPositions[o + 3] = d.x;
       rainPositions[o + 1] = rainPositions[o + 4] = -100;
       rainPositions[o + 2] = rainPositions[o + 5] = d.z;
@@ -694,6 +710,7 @@ rippleGroup.name = 'ripples';
 scene.add(rippleGroup);
 const ripples = [];
 let ripplesReady = false;
+const RIPPLE_MAX = 26;
 
 function setupRipples(model) {
   const puddles = [];
@@ -715,7 +732,7 @@ function setupRipples(model) {
   if (!puddles.length) return;
 
   const ringGeo = new THREE.RingGeometry(0.088, 0.102, 26);
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < RIPPLE_MAX; i++) {
     const material = new THREE.MeshBasicMaterial({
       color: 0xa9c9ef,
       transparent: true,
@@ -742,7 +759,7 @@ function resetRipple(ripple, puddles) {
   ripple.__puddles = puddles;
   const p = puddles[Math.floor(Math.random() * puddles.length)];
   const angle = Math.random() * Math.PI * 2;
-  const rr = Math.sqrt(Math.random()) * 0.45;
+  const rr = Math.sqrt(Math.random()) * 0.45 * puddleWetScale();
   ripple.mesh.position.set(
     p.x + Math.cos(angle) * rr * p.rx,
     p.y,
@@ -754,15 +771,458 @@ function resetRipple(ripple, puddles) {
 
 function updateRipples(dt) {
   if (!ripplesReady) return;
-  for (const r of ripples) {
+  const active = Math.min(ripples.length, Math.round(4 + 22 * rainWetness));
+  const scaleFactor = 0.7 + 0.3 * puddleWetScale();
+  for (let i = 0; i < ripples.length; i++) {
+    const r = ripples[i];
+    if (i >= active) {
+      r.mesh.visible = false;
+      continue;
+    }
     r.t += dt;
     if (r.t >= r.dur) resetRipple(r);
     const p = clamp(r.t / r.dur, 0, 1);
     const e = 1 - (1 - p) * (1 - p);
     r.mesh.visible = true;
-    r.mesh.scale.setScalar(0.32 + e * 2.05);
-    r.material.opacity = Math.sin(Math.PI * p) * 0.5;
+    r.mesh.scale.setScalar((0.32 + e * 2.05) * scaleFactor);
+    r.material.opacity = Math.sin(Math.PI * p) * (0.22 + 0.3 * rainWetness);
   }
+}
+
+/* --------------------------------------------------------------------------
+   Weather detail: wet surfaces, roof splashes and eave drips
+   -------------------------------------------------------------------------- */
+
+const weatherFxGroup = new THREE.Group();
+weatherFxGroup.name = 'weather-fx';
+scene.add(weatherFxGroup);
+
+const weather = {
+  ready: false,
+  groundMaterials: [],
+  roofMaterials: [],
+  puddleMaterials: [],
+  puddles: [],
+};
+const rainRoofZones = [];
+const rainRoofSamples = [];
+const roofSplashes = [];
+let roofSplashMesh = null;
+let roofSplashAccumulator = 0;
+let roofSplashCursor = 0;
+let roofSplashActive = 0;
+const ROOF_SPLASH_MAX = 128;
+
+const eaveSegments = [];
+let eaveTotalLength = 0;
+const eaveDrips = [];
+let eaveGeo = null;
+let eaveLines = null;
+let eaveMaterial = null;
+let eaveActive = 0;
+const EAVE_DRIP_MAX = 96;
+
+const _weatherV1 = new THREE.Vector3();
+const _weatherV2 = new THREE.Vector3();
+const _weatherMatrix = new THREE.Matrix4();
+const _weatherColor = new THREE.Color();
+const _splashColor = new THREE.Color(0.68, 0.82, 1.0);
+const _splashZero = new THREE.Matrix4().makeScale(0, 0, 0);
+
+function puddleWetScale() {
+  return 0.5 + 0.55 * rainWetness;
+}
+
+function roofSurfaceHeightAt(x, z) {
+  let best = null;
+  for (const zone of rainRoofZones) {
+    if (x < zone.x0 || x > zone.x1 || z < zone.z0 || z > zone.z1) continue;
+    const h = zone.heightAt(x, z);
+    if (h !== null && (best === null || h > best)) best = h;
+  }
+  return best;
+}
+
+function setupWeather(model) {
+  model.updateMatrixWorld(true);
+
+  const groundNames = new Set([
+    'asphalt',
+    'pavement',
+    'forecourt',
+    'service_strip',
+    'rear_alley',
+    'curb',
+    'tactile',
+    'road_paint',
+    'road_stopline',
+    'parking_paint',
+    'parking_stop',
+    'stop_paint',
+  ]);
+  const groundSeen = new Set();
+  const puddleMeshes = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      if (groundNames.has(m.name) && !groundSeen.has(m)) {
+        groundSeen.add(m);
+        weather.groundMaterials.push({
+          material: m,
+          color: m.color.clone(),
+          roughness: m.roughness,
+          metalness: m.metalness,
+          envMapIntensity: m.envMapIntensity ?? 1,
+        });
+      }
+    }
+    if (/^puddle_/.test(o.name || '')) puddleMeshes.push(o);
+  });
+
+  const puddleMaterialSet = new Set();
+  for (const mesh of puddleMeshes) {
+    mesh.geometry.computeBoundingBox();
+    const center = mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+    weather.puddles.push({
+      mesh,
+      basePos: mesh.position.clone(),
+      baseScale: mesh.scale.clone(),
+      baseQuat: mesh.quaternion.clone(),
+      center,
+    });
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) if (m) puddleMaterialSet.add(m);
+  }
+  weather.puddleMaterials.push(...puddleMaterialSet);
+
+  // Roof meshes share materials with interior fixtures, so give the wet roof
+  // its own material instances before touching their roughness/color.
+  const roofMeshNames = [
+    'store_roof_slab',
+    'store_roof_parapet',
+    'store_roof_ac_body',
+    'store_roof_pipes',
+    'store_canopy',
+    'store_side_awning',
+    'rear_door_canopy',
+    'house_roof',
+  ];
+  for (const name of roofMeshNames) {
+    const mesh = model.getObjectByName(name);
+    if (!mesh || !mesh.isMesh) continue;
+    mesh.material = Array.isArray(mesh.material)
+      ? mesh.material.map((m) => (m ? m.clone() : m))
+      : mesh.material.clone();
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (!m) continue;
+      weather.roofMaterials.push({
+        material: m,
+        color: m.color.clone(),
+        roughness: m.roughness,
+        metalness: m.metalness,
+        envMapIntensity: m.envMapIntensity ?? 1,
+      });
+    }
+  }
+
+  const addFlatZone = (rectName, hitNames, sampleCount) => {
+    const rect = model.getObjectByName(rectName);
+    if (!rect) return;
+    const box = new THREE.Box3().setFromObject(rect);
+    if (box.isEmpty()) return;
+    rainRoofZones.push({
+      x0: box.min.x,
+      x1: box.max.x,
+      z0: box.min.z,
+      z1: box.max.z,
+      hitNames,
+      sampleCount,
+      heightAt: () => box.max.y,
+    });
+  };
+  addFlatZone(
+    'store_roof_slab',
+    ['store_roof_slab', 'store_roof_parapet', 'store_roof_ac_body', 'store_roof_pipes'],
+    260,
+  );
+  addFlatZone('store_canopy', ['store_canopy'], 90);
+  addFlatZone('store_side_awning', ['store_side_awning'], 30);
+  addFlatZone('rear_door_canopy', ['rear_door_canopy'], 8);
+
+  const houseRoof = model.getObjectByName('house_roof');
+  if (houseRoof) {
+    const box = new THREE.Box3().setFromObject(houseRoof);
+    if (!box.isEmpty()) {
+      const peak = box.max.y;
+      const base = box.min.y;
+      const cx = (box.min.x + box.max.x) * 0.5;
+      const cz = (box.min.z + box.max.z) * 0.5;
+      const slopeX = (peak - base) / ((box.max.x - box.min.x) * 0.5);
+      const slopeZ = (peak - base) / ((box.max.z - box.min.z) * 0.5);
+      rainRoofZones.push({
+        x0: box.min.x,
+        x1: box.max.x,
+        z0: box.min.z,
+        z1: box.max.z,
+        hitNames: ['house_roof'],
+        sampleCount: 120,
+        heightAt: (x, z) =>
+          peak - Math.max(slopeX * Math.abs(x - cx), slopeZ * Math.abs(z - cz)),
+      });
+    }
+  }
+
+  const raycaster = new THREE.Raycaster();
+  const rayOrigin = new THREE.Vector3();
+  const rayDown = new THREE.Vector3(0, -1, 0);
+  const upVec = new THREE.Vector3(0, 1, 0);
+  for (const zone of rainRoofZones) {
+    const meshes = zone.hitNames
+      .map((name) => model.getObjectByName(name))
+      .filter((o) => o && o.isMesh);
+    if (!meshes.length) continue;
+    let got = 0;
+    let tries = 0;
+    while (got < zone.sampleCount && tries < zone.sampleCount * 30) {
+      tries++;
+      rayOrigin.set(
+        zone.x0 + Math.random() * (zone.x1 - zone.x0),
+        14,
+        zone.z0 + Math.random() * (zone.z1 - zone.z0),
+      );
+      raycaster.set(rayOrigin, rayDown);
+      const hits = raycaster.intersectObjects(meshes, false);
+      const hit = hits[0];
+      if (!hit || !hit.face) continue;
+      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+      if (normal.y < 0.25) continue;
+      rainRoofSamples.push({
+        point: hit.point.clone().addScaledVector(normal, 0.015),
+        quat: new THREE.Quaternion().setFromUnitVectors(upVec, normal),
+      });
+      got++;
+    }
+  }
+
+  if (rainRoofSamples.length) {
+    const geo = new THREE.RingGeometry(0.06, 0.097, 20);
+    geo.rotateX(-Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    roofSplashMesh = new THREE.InstancedMesh(geo, material, ROOF_SPLASH_MAX);
+    roofSplashMesh.name = 'roof-splashes';
+    roofSplashMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    roofSplashMesh.frustumCulled = false;
+    roofSplashMesh.renderOrder = 5;
+    weatherFxGroup.add(roofSplashMesh);
+    _weatherColor.setRGB(0, 0, 0);
+    for (let i = 0; i < ROOF_SPLASH_MAX; i++) {
+      roofSplashes.push({ active: false, age: 0, dur: 1, size: 1, sample: 0 });
+      roofSplashMesh.setMatrixAt(i, _splashZero);
+      roofSplashMesh.setColorAt(i, _weatherColor);
+    }
+    roofSplashMesh.instanceMatrix.needsUpdate = true;
+    roofSplashMesh.instanceColor.needsUpdate = true;
+    for (let i = 0; i < ROOF_SPLASH_MAX; i++) {
+      if (Math.random() < 0.55) spawnRoofSplash(true);
+    }
+  }
+
+  const addEave = (ax, az, bx, bz, y) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 0.05) return;
+    eaveSegments.push({ ax, az, bx, bz, y, len });
+    eaveTotalLength += len;
+  };
+  const addBoxEaves = (name, sides, inset) => {
+    const obj = model.getObjectByName(name);
+    if (!obj) return;
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) return;
+    const x0 = box.min.x + inset;
+    const x1 = box.max.x - inset;
+    const z0 = box.min.z + inset;
+    const z1 = box.max.z - inset;
+    const y = box.min.y;
+    if (sides.includes('front')) addEave(x0, z1, x1, z1, y);
+    if (sides.includes('back')) addEave(x0, z0, x1, z0, y);
+    if (sides.includes('left')) addEave(x0, z0, x0, z1, y);
+    if (sides.includes('right')) addEave(x1, z0, x1, z1, y);
+  };
+  addBoxEaves('store_canopy', ['front', 'left', 'right'], 0.18);
+  addBoxEaves('store_side_awning', ['front', 'back', 'right'], 0.1);
+  addBoxEaves('rear_door_canopy', ['back', 'left', 'right'], 0.08);
+  addBoxEaves('house_roof', ['front', 'back', 'left', 'right'], 0.08);
+
+  if (eaveTotalLength > 0) {
+    eaveGeo = new THREE.BufferGeometry();
+    eaveGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(EAVE_DRIP_MAX * 2 * 3), 3),
+    );
+    eaveMaterial = new THREE.LineBasicMaterial({
+      color: 0xb4cdef,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    eaveLines = new THREE.LineSegments(eaveGeo, eaveMaterial);
+    eaveLines.name = 'eave-drips';
+    eaveLines.frustumCulled = false;
+    eaveLines.renderOrder = 4;
+    weatherFxGroup.add(eaveLines);
+    for (let i = 0; i < EAVE_DRIP_MAX; i++) {
+      const drip = { x: 0, z: 0, y: 0, topY: 0, len: 0.2, speed: 9, floorY: 0.19 };
+      eaveDrips.push(drip);
+      resetEaveDrip(drip, true);
+    }
+  }
+
+  weather.ready = true;
+  updateWetness(0);
+}
+
+function pickEaveSegment() {
+  if (!eaveSegments.length) return null;
+  let pick = Math.random() * eaveTotalLength;
+  for (const seg of eaveSegments) {
+    pick -= seg.len;
+    if (pick <= 0) return seg;
+  }
+  return eaveSegments[eaveSegments.length - 1];
+}
+
+function resetEaveDrip(drip, scatter = false) {
+  const seg = pickEaveSegment();
+  if (!seg) return;
+  const t = Math.random();
+  drip.x = seg.ax + (seg.bx - seg.ax) * t;
+  drip.z = seg.az + (seg.bz - seg.az) * t;
+  drip.topY = seg.y;
+  drip.floorY = 0.19;
+  drip.len = 0.14 + Math.random() * 0.24;
+  drip.speed = 7.5 + Math.random() * 3.5;
+  if (scatter) {
+    const span = Math.max(0.05, seg.y - drip.len - drip.floorY);
+    drip.y = drip.floorY + Math.random() * span;
+  } else {
+    drip.y = seg.y - drip.len;
+  }
+}
+
+function spawnRoofSplash(prewarm = false) {
+  if (!roofSplashMesh || !rainRoofSamples.length) return;
+  const i = roofSplashCursor;
+  roofSplashCursor = (roofSplashCursor + 1) % ROOF_SPLASH_MAX;
+  const splash = roofSplashes[i];
+  splash.sample = Math.floor(Math.random() * rainRoofSamples.length);
+  splash.dur = 0.28 + Math.random() * 0.28;
+  splash.size = 0.55 + Math.random() * 0.6;
+  splash.age = prewarm ? Math.random() * splash.dur : 0;
+  splash.active = true;
+}
+
+function updateWetness(dt) {
+  if (!weather.ready) return;
+  rainWetness += (rainWetnessTarget - rainWetness) * (1 - Math.exp(-1.4 * dt));
+  if (Math.abs(rainWetnessTarget - rainWetness) < 0.001) rainWetness = rainWetnessTarget;
+  const w = rainWetness;
+
+  for (const rec of weather.groundMaterials) {
+    const m = rec.material;
+    m.roughness = rec.roughness * (1 - 0.5 * w);
+    m.color.copy(rec.color).multiplyScalar(1 - 0.3 * w);
+    m.metalness = rec.metalness + 0.06 * w;
+    m.envMapIntensity = rec.envMapIntensity + 1.6 * w;
+  }
+  for (const rec of weather.roofMaterials) {
+    const m = rec.material;
+    m.roughness = rec.roughness * (1 - 0.48 * w);
+    m.color.copy(rec.color).multiplyScalar(1 - 0.26 * w);
+    m.metalness = rec.metalness + 0.04 * w;
+    m.envMapIntensity = rec.envMapIntensity + w;
+  }
+  for (const m of weather.puddleMaterials) {
+    m.opacity = 0.18 + 0.55 * w;
+    m.envMapIntensity = 1 + 0.9 * w;
+  }
+
+  const scale = puddleWetScale();
+  for (const p of weather.puddles) {
+    p.mesh.scale.copy(p.baseScale).multiplyScalar(scale);
+    _weatherV1.copy(p.center).multiply(p.baseScale);
+    _weatherV2.copy(p.center).multiply(p.mesh.scale);
+    _weatherV1.sub(_weatherV2).applyQuaternion(p.baseQuat);
+    p.mesh.position.copy(p.basePos).add(_weatherV1);
+  }
+}
+
+function updateRoofSplashes(dt) {
+  if (!roofSplashMesh || !rainRoofSamples.length) return;
+  roofSplashAccumulator += dt * RAIN_LEVELS[rainLevel].roofSplashes;
+  while (roofSplashAccumulator >= 1) {
+    roofSplashAccumulator -= 1;
+    spawnRoofSplash();
+  }
+
+  let active = 0;
+  for (let i = 0; i < ROOF_SPLASH_MAX; i++) {
+    const splash = roofSplashes[i];
+    if (!splash.active) continue;
+    splash.age += dt;
+    if (splash.age >= splash.dur) {
+      splash.active = false;
+      roofSplashMesh.setMatrixAt(i, _splashZero);
+      roofSplashMesh.setColorAt(i, _weatherColor.setRGB(0, 0, 0));
+      continue;
+    }
+    active++;
+    const sample = rainRoofSamples[splash.sample];
+    const p = clamp(splash.age / splash.dur, 0, 1);
+    const e = 1 - (1 - p) * (1 - p);
+    _weatherV1.setScalar(splash.size * (0.38 + e * 1.5));
+    _weatherMatrix.compose(sample.point, sample.quat, _weatherV1);
+    roofSplashMesh.setMatrixAt(i, _weatherMatrix);
+    _weatherColor.copy(_splashColor).multiplyScalar(Math.sin(Math.PI * p) * 0.95);
+    roofSplashMesh.setColorAt(i, _weatherColor);
+  }
+  roofSplashActive = active;
+  roofSplashMesh.instanceMatrix.needsUpdate = true;
+  roofSplashMesh.instanceColor.needsUpdate = true;
+}
+
+function updateEaveDrips(dt) {
+  if (!eaveLines || !eaveGeo) return;
+  const active = Math.round(
+    10 + (EAVE_DRIP_MAX - 10) * Math.pow(clamp(rainWetness, 0, 1), 1.1),
+  );
+  eaveActive = active;
+  const pos = eaveGeo.attributes.position.array;
+  for (let i = 0; i < EAVE_DRIP_MAX; i++) {
+    const d = eaveDrips[i];
+    d.y -= d.speed * dt;
+    if (d.y < d.floorY) resetEaveDrip(d);
+    const o = i * 6;
+    pos[o] = d.x;
+    pos[o + 1] = d.y;
+    pos[o + 2] = d.z;
+    pos[o + 3] = d.x;
+    pos[o + 4] = Math.min(d.topY, d.y + d.len);
+    pos[o + 5] = d.z;
+  }
+  eaveGeo.setDrawRange(0, active * 2);
+  eaveGeo.attributes.position.needsUpdate = true;
+  eaveMaterial.opacity = 0.28 + 0.24 * rainWetness;
 }
 
 /* --------------------------------------------------------------------------
@@ -844,12 +1304,14 @@ function restoreAssemblyTargets() {
   }
   assembly = null;
   rippleGroup.visible = true;
+  weatherFxGroup.visible = true;
 }
 
 function startAssembly({ delay = 0.12 } = {}) {
   if (!assemblyItems.length) return;
   for (const it of assemblyItems) it.node.visible = false;
   rippleGroup.visible = false;
+  weatherFxGroup.visible = false;
   assembly = { start: performance.now() + delay * 1000 };
 }
 
@@ -959,6 +1421,7 @@ loader.load(
 
     scene.add(model);
     setupRipples(model);
+    setupWeather(model);
     prepareAssembly();
     setupDoor();
     btnWalk.disabled = false;
@@ -1714,7 +2177,10 @@ function frame() {
   updateWalkLighting(dt);
   updateAssembly(now);
   updateRain(dt);
+  updateWetness(dt);
   updateRipples(dt);
+  updateRoofSplashes(dt);
+  updateEaveDrips(dt);
 
   composer.render();
   if (pendingFirstFrame && bootFrames > 1) {
@@ -1748,6 +2214,9 @@ window.__diorama = {
       view: viewButtons.find((b) => b.classList.contains('is-active'))?.dataset.view ?? null,
       autoRotate: controls.autoRotate,
       rain: RAIN_LEVELS[rainLevel].name,
+      wetness: Number(rainWetness.toFixed(3)),
+      roofSplashes: roofSplashActive,
+      eaveDrips: eaveActive,
       sound: soundEnabled ? 'on' : 'off',
       soundContext: rainAudio ? rainAudio.ctx.state : 'none',
       assembling: !!assembly,

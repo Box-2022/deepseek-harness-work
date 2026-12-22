@@ -7,12 +7,13 @@
 - **291 个命名实体零件**（全部 `WT=ok NM=0 B=0`，严苛模式校验通过）、**430 个实例**、约 **96,000 三角面**（含 430 个实例）
 - 街角 / 正面 / 俯视三个机位，自动环绕、雨势切换、**四段 CC0 实地录音叠成的雨声（随雨势渐变）**、开场「组装」动画重播、全屏
 - **第一视角入店**：靠近时自动滑开的双扇门、可在店内行走的碰撞边界、轻微的步行起伏与手机/触屏摇杆；靠近店面时店内灯光与 bloom 自动收敛，货架商品不再被高光淹没
-- 新的界面、新的运镜、程序化雨丝、体积感 bloom 与暖冷对照的夜景灯光
+- 新的界面、新的运镜、程序化雨丝（屋顶/雨棚溅水、檐口滴水）、体积感 bloom 与暖冷对照的夜景灯光；三档雨量会同步改变路面湿度、反光与积水范围
 - 所有导出一键重建：GLB、STL、3MF、STEP、SVG 蓝图、Sculta 预览图
 
 ![第一视角入店，双扇玻璃门正在滑开](docs/screenshot-walk.png)
 ![第一视角在货架前，商品在柔和灯光下清晰可辨](docs/screenshot-walk-interior.png)
 ![手机竖屏第一视角：左下角是带方向标记的移动摇杆](docs/screenshot-walk-mobile.png)
+![正面视角：雨丝落在屋顶和雨棚上，檐口滴水，中雨的街面带着积水反光](docs/screenshot-front.png)
 
 ## 打开
 
@@ -43,7 +44,7 @@ python3 server.py
 
 底部控制条提供同样的按钮。手机竖屏下相机会自动拉远镜头，尽量把整块地台收进竖屏；`prefers-reduced-motion` 下停用自动环绕和开启动画。
 
-第一视角下：`W` `A` `S` `D` 或方向键移动，`Shift` 快走，拖动画面或使用鼠标环顾，`Esc` 或 `V` 离开。桌面端进入时会尝试锁定鼠标（按 `Esc` 释放并返回）；手机或触屏设备（含触屏笔记本）进入后左下角会出现带方向标记的移动摇杆，按住并拖动即可行走，另一根手指拖动屏幕环顾。走近店门时两扇门会自动向两侧滑开，收银台、货架、冷柜等障碍都有碰撞，不能穿过。靠近店面时店内暖光、自发光材质与 bloom 会随距离柔和收敛，走进货架之间时商品颜色仍然清楚；后退离开或退回街角视角后恢复原来的展示亮度。`R` 雨势、`M` 雨声、`F` 全屏在第一视角下同样有效。
+第一视角下：`W` `A` `S` `D` 或方向键移动，`Shift` 快走，拖动画面或使用鼠标环顾，`Esc` 或 `V` 离开。桌面端进入时会尝试锁定鼠标（按 `Esc` 释放并返回）；手机或触屏设备（含触屏笔记本）进入后左下角会出现带方向标记的移动摇杆，按住并拖动即可行走，另一根手指拖动屏幕环顾。走近店门时两扇门会自动向两侧滑开，收银台、货架、冷柜等障碍都有碰撞，不能穿过。靠近店面时店内暖光、自发光材质与 bloom 会随距离柔和收敛，走进货架之间时商品颜色仍然清楚；后退离开或退回街角视角后恢复原来的展示亮度。`R` 雨势、`M` 雨声、`F` 全屏在第一视角下同样有效。切换雨势时，屋顶与雨棚上的溅水、檐口水滴、地面积水与路面深浅会平滑过渡。
 
 雨声默认开启：页面加载后会立刻尝试发声；如果浏览器拦截自动播放，画面下方会出现「点击任意处，开启雨声」的提示，任意一次点击或按键后马上恢复。
 
@@ -128,7 +129,7 @@ sculta render --scene --view quad --out /tmp/quad.png dist/rainy-corner.sculta
 - [`assets/audio/`](assets/audio/README.md) — 四段雨声循环（CC0 实地录音，含来源与处理说明）
 - [`vendor/three/`](vendor/three) — 本地化的 Three.js 0.170.0（来自 `node_modules/three`，MIT），用 import map 引 `three` 与 `three/addons/`
 
-场景读取 `dist/rainy-corner.glb`。查看器额外做的「雨夜」包装：ACES 色调映射、月亮/路灯/店内暖光的混合布光、Sculta 自发光材质配合 bloom、最多 2800 段程序化雨丝（三档 800 / 1600 / 2800）、晕影与胶片颗粒。开场动画会把 291 个零件按组（底座 → 街道 → 建筑 → 室内 → 道具 → 电线）依次升起拼好，再落回自适应自动环绕。第一视角浮层（HUD）、准星和触屏摇杆会在进入后替换掉街角模式的品牌文字与视角按钮；双扇玻璃门的左右门扇、门框金属件与贴花是独立零件，由查看器按玩家位置滑动开合。第一视角靠近店面时，查看器会把暖光强度降到约五分之一、自发光降到八成并收紧 bloom，避免灯带和冷柜把货架商品冲成一片白；后退或离开第一视角后平滑恢复。
+场景读取 `dist/rainy-corner.glb`。查看器额外做的「雨夜」包装：ACES 色调映射、月亮/路灯/店内暖光的混合布光、Sculta 自发光材质配合 bloom、最多 2800 段程序化雨丝（三档 800 / 1600 / 2800）、晕影与胶片颗粒。雨丝会落在屋顶、店前雨棚、侧遮阳篷和后门棚上，碰到屋面就消失并换成缓慢扩散的水圈；雨棚和外檐边缘另有随雨势增减的下落水滴。地面湿度随细雨 / 中雨 / 暴雨变化：雨越大，路面颜色越深、高光越亮、积水范围和水圈越多，切换时在约一秒内平滑过渡。开场动画会把 291 个零件按组（底座 → 街道 → 建筑 → 室内 → 道具 → 电线）依次升起拼好，再落回自适应自动环绕。第一视角浮层（HUD）、准星和触屏摇杆会在进入后替换掉街角模式的品牌文字与视角按钮；双扇玻璃门的左右门扇、门框金属件与贴花是独立零件，由查看器按玩家位置滑动开合。第一视角靠近店面时，查看器会把暖光强度降到约五分之一、自发光降到八成并收紧 bloom，避免灯带和冷柜把货架商品冲成一片白；后退或离开第一视角后平滑恢复。
 
 雨声来自真实录音而不是噪声合成：`assets/audio/` 中的四段循环摘自 conleec 的 CC0 实地录音（轻雨、中雨、大雨、檐下落水细节），由 Web Audio 叠成对应的三层床音和一层细节。切换雨势时只改增益、交叉淡入淡出，不改播放速度。页面加载就创建 AudioContext 并尝试自动发声；如果浏览器拦截，会出现「点击任意处，开启雨声」的提示，任意点击或按键后恢复。雨声开关状态保存在 `localStorage`（键 `rainy-corner-sound`），`M` 可随时切换。素材与处理方式见 [`assets/audio/README.md`](assets/audio/README.md)。
 
@@ -160,8 +161,8 @@ python3 build.py               # rebuild all exports with Sculta 0.4.7
 ```
 
 - **Controls:** drag to orbit, wheel/pinch to zoom, double-click to reset; `1/2/3` corner/front/top views; `Space` auto-orbit; `R` rain level; `M` rain sound on/off; `A` replay the assembly intro; `F` fullscreen; `V` toggles first-person walk mode (or use the "入店" button).
-- **First-person walking:** `W A S D` / arrow keys move, `Shift` hurries, drag or the mouse looks around, `Esc` or `V` exits. On desktop the pointer locks for mouse look (Esc releases it); phones and touch-capable hybrids get a labelled, directional touch joystick while another finger can look around. The two glass entrance leaves slide open as you approach, and the shelving, coolers, checkout and street furniture block movement with simple footprint colliders. Approaching the storefront gently dials the warm lights, emissive materials and bloom down so labels and products stay readable; the look restores as you walk back out or leave walk mode. `R`, `M` and `F` still work while walking.
+- **First-person walking:** `W A S D` / arrow keys move, `Shift` hurries, drag or the mouse looks around, `Esc` or `V` exits. On desktop the pointer locks for mouse look (Esc releases it); phones and touch-capable hybrids get a labelled, directional touch joystick while another finger can look around. The two glass entrance leaves slide open as you approach, and the shelving, coolers, checkout and street furniture block movement with simple footprint colliders. Approaching the storefront gently dials the warm lights, emissive materials and bloom down so labels and products stay readable; the look restores as you walk back out or leave walk mode. `R`, `M` and `F` still work while walking. Changing the rain level also eases the street from damp to soaked: darker, glossier paving and larger puddles with more ripples, alongside rain splashes on the roofs and drips along the eaves.
 - **URL params:** `?view=corner|front|top`, `?rain=0|1|2`, `?sound=0|1`, `?walk=1`, `?still=1`, `?noanim=1`, `?ui=0`.
 - **Rebuild:** `build.py` bundles `src/sculta/*.sculta` into `dist/rainy-corner.sculta` and runs one strict `sculta eval --scene` pass that writes GLB, STL, 3MF, STEP, `preview.png` and `blueprint.svg` (about 1.3 s). Set `SCULTA_BIN` to use a specific Sculta binary, otherwise the script uses `sculta` from `PATH` or falls back to `npx sculta-3d@0.4.7`.
-- **Viewer:** [`src/viewer.js`](src/viewer.js) loads `dist/rainy-corner.glb`, adds procedural rain and a matching three-level rain soundscape built from four CC0 field-recording loops in [`assets/audio/`](assets/audio/README.md) (the beds crossfade with the rain selector), warm/cool night lighting, bloom, a staged part-by-part assembly intro, responsive framing and a reduced-motion mode. Playback starts automatically when the browser allows it; otherwise a click-anywhere cue resumes the sound. Three.js r170 is vendored under `vendor/three/` (MIT) and wired with an import map. First-person mode swaps the chrome for a compact HUD, centre reticle and touch stick; the two door leaves slide apart automatically and are individually animated scene nodes. Indoors, the point lights and emissives are toned down and the bloom threshold raised (fading in by distance from the storefront), so the shelves stay legible under the ceiling strips.
+- **Viewer:** [`src/viewer.js`](src/viewer.js) loads `dist/rainy-corner.glb`, adds procedural rain and a matching three-level rain soundscape built from four CC0 field-recording loops in [`assets/audio/`](assets/audio/README.md) (the beds crossfade with the rain selector), warm/cool night lighting, bloom, a staged part-by-part assembly intro, responsive framing and a reduced-motion mode. Rain is intercepted by the store roof, front canopy, side awning and back door canopy, with animated splash rings on each surface and falling drips along their outer eaves. Ground wetness follows the selected rain level: wetter asphalt and paving, larger reflective puddles and more ripples, with an eased transition between levels. Playback starts automatically when the browser allows it; otherwise a click-anywhere cue resumes the sound. Three.js r170 is vendored under `vendor/three/` (MIT) and wired with an import map. First-person mode swaps the chrome for a compact HUD, centre reticle and touch stick; the two door leaves slide apart automatically and are individually animated scene nodes. Indoors, the point lights and emissives are toned down and the bloom threshold raised (fading in by distance from the storefront), so the shelves stay legible under the ceiling strips.
 - **Legacy:** the previous first-person Three.js version and its tools/screenshots are archived under [`legacy/`](legacy/README.md). The Sculta-based viewer brings first-person walk mode back on top of the new GLB (sliding doors, interior collision, touch joystick).
