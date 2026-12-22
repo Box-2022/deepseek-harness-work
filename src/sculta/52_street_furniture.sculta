@@ -240,10 +240,14 @@ guardrail_bars = union([
   T(0.03, 0.04, 3.40, 6.32, 0.73, 4.05)
 ]) | mat("prop_rail_metal", color=(0.72, 0.74, 0.69), roughness=0.45, metallic=0.55)
 
+# The 3 diagonal bars are the cut-corner guardrail between the posts at
+# (5.72, 6.32) and (6.32, 5.75). Rotate about the origin first, and only then
+# move the centre to (6.02, -6.035): using at= before rot() bakes the
+# translation and swings the bars across the lot, over the right manhole.
 guardrail_diag = union([
-  box(0.83, 0.055, 0.055, at=(6.02, -6.035, 0.60)) | rot(0, 0, 43.5),
-  box(0.83, 0.055, 0.055, at=(6.02, -6.035, 0.97)) | rot(0, 0, 43.5),
-  box(0.83, 0.04, 0.03, at=(6.02, -6.035, 0.73)) | rot(0, 0, 43.5)
+  box(0.83, 0.055, 0.055) | rot(0, 0, 43.5) | move(6.02, -6.035, 0.60),
+  box(0.83, 0.055, 0.055) | rot(0, 0, 43.5) | move(6.02, -6.035, 0.97),
+  box(0.83, 0.04, 0.03) | rot(0, 0, 43.5) | move(6.02, -6.035, 0.73)
 ]) | mat("prop_rail_metal", color=(0.72, 0.74, 0.69), roughness=0.45, metallic=0.55)
 
 # ===========================================================================
@@ -261,7 +265,8 @@ parking_text = text3d("P", height=0.46, depth=0.02)
   | rot(90, 0, 0) | move(1.08, -6.245, 2.32)
   | mat("prop_white", color=C_white_bright, roughness=0.45, emissive=(0.6, 0.65, 0.7), emissive_strength=0.4)
 
-street_sign_pole = CY(0.04, 2.6, 5.88, 1.47, 3.00, 8)
+# the pole stops just below the board top face (y=2.77) to avoid coplanar caps
+street_sign_pole = CY(0.04, 2.50, 5.88, 1.42, 3.00, 8)
   | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
 
 street_sign_boards = union([
@@ -354,7 +359,8 @@ utility_box = union([
   T(0.30, 0.18, 0.02, 6.02, 0.83, -7.79)
 ]) | mat("prop_utility_box", color=C_concrete_dark, roughness=0.84)
 
-_bollards = [CY(0.065, 0.70, 5.40 + i * 0.44, 0.52, 6.02, 8) for i in range(3)]
+# posts stop at the underside of the caps (top 0.85) so the top caps are not coplanar
+_bollards = [CY(0.065, 0.68, 5.40 + i * 0.44, 0.51, 6.02, 8) for i in range(3)]
 _bollard_caps = [CY(0.070, 0.04, 5.40 + i * 0.44, 0.85, 6.02, 8) for i in range(3)]
 bollards = union(_bollards) | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
 bollard_caps = union(_bollard_caps) | mat("prop_orange", color=C_orange, roughness=0.55)

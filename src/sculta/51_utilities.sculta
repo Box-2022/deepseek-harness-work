@@ -121,15 +121,11 @@ pylon_face_back = T(1.66, 3.50, 0.02, 5.82, 4.22, 4.925)
 
 pylon_text = union([
   text3d("HOSHI MART", height=0.185, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 5.50),
-  text3d("24H", height=0.62, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 4.70),
   text3d("OPEN 24 HOURS", height=0.10, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 4.10),
   text3d("ATM", height=0.20, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 3.62),
-  text3d("P", height=0.42, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 3.06),
   text3d("HOSHI MART", height=0.185, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 5.50),
-  text3d("24H", height=0.62, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 4.70),
   text3d("OPEN 24 HOURS", height=0.10, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 4.10),
   text3d("ATM", height=0.20, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 3.62),
-  text3d("P", height=0.42, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 3.06)
 ]) | mat("prop_sign_ink", color=C_teal_dark, roughness=0.5)
 
 pylon_orange_text = union([

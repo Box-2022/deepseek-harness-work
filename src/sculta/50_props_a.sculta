@@ -120,7 +120,7 @@ alley_fans = union(_alley_fans) | mat("prop_metal_dark", color=C_metal_dark, rou
 
 alley_crates = union([
   T(0.50, 0.30, 0.42, -6.72, 0.33, -5.60),
-  T(0.50, 0.30, 0.42, -6.70, 0.64, -5.60),
+  # the middle crate is a separate orange part (alley_crate_top) now
   T(0.50, 0.30, 0.42, -6.74, 0.95, -5.60),
   T(0.42, 0.22, 0.32, -6.67, 0.28, 0.90)
 ]) | mat("prop_wood_dark", color=C_wood_dark, roughness=0.72)

@@ -8,6 +8,8 @@
      ?noanim=1                skip the staged assembly intro only
      ?ui=0                    hide all on-screen chrome (clean captures)
      ?rain=0|1|2              light / medium / heavy rainfall
+     ?sound=0|1               initial rain sound preference (field recordings, on by default)
+     ?walk=1                  start in first-person walk mode (no pointer lock)
    ========================================================================== */
 
 import * as THREE from 'three';
@@ -31,8 +33,14 @@ const loaderPct = document.getElementById('loaderPct');
 const loaderStatus = document.getElementById('loaderStatus');
 const btnAuto = document.getElementById('btnAuto');
 const btnRain = document.getElementById('btnRain');
+const btnSound = document.getElementById('btnSound');
+const soundWake = document.getElementById('soundWake');
 const btnReplay = document.getElementById('btnReplay');
 const btnFull = document.getElementById('btnFull');
+const btnWalk = document.getElementById('btnWalk');
+const walkLabel = document.getElementById('walkLabel');
+const walkStick = document.getElementById('walkStick');
+const walkStickNub = document.getElementById('walkStickNub');
 const rainLabel = document.getElementById('rainLabel');
 const viewButtons = Array.from(document.querySelectorAll('.view-btn'));
 const statTris = document.getElementById('statTris');
@@ -41,7 +49,22 @@ const params = new URLSearchParams(window.location.search);
 const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const still = params.has('still') || prefersReduced;
 const noAnim = params.has('noanim') || still;
+const autoWalk = params.get('walk') === '1';
 if (params.get('ui') === '0') body.classList.add('ui-off');
+const touchCapable =
+  window.matchMedia('(any-pointer: coarse)').matches ||
+  navigator.maxTouchPoints > 0 ||
+  'ontouchstart' in window;
+if (touchCapable) body.classList.add('has-touch');
+// Hybrid laptops and browsers with only touch events exposed can miss the
+// media query at load time; the first real finger contact upgrades the UI.
+window.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (event.pointerType === 'touch') body.classList.add('has-touch');
+  },
+  { capture: true, passive: true },
+);
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -261,9 +284,11 @@ const WARM_LIGHTS = [
   { color: 0xffb163, intensity: 3.6, distance: 6, x: -8.85, y: 4.1, z: -1.7 },
   { color: 0xffc588, intensity: 2, distance: 3.2, x: -6.0, y: 2.2, z: -0.85 },
 ];
+const warmLights = [];
 for (const l of WARM_LIGHTS) {
   const light = new THREE.PointLight(l.color, l.intensity, l.distance, 2);
   light.position.set(l.x, l.y, l.z);
+  warmLights.push(light);
   scene.add(light);
 }
 
@@ -318,6 +343,29 @@ const bloomPass = new UnrealBloomPass(
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
+
+/* Approaching the shop on foot switches to a calmer lighting profile: the
+   point lights, emissive strips and bloom are dialled down together so the
+   shelves and products stay readable instead of clipping to white. The
+   profile fades in by distance from the storefront and fades out when you
+   back away or leave walk mode, so the street keeps its original lighting. */
+const WALK_LIGHTING = {
+  pointScale: 0.2,
+  emissiveScale: 0.8,
+  bloomStrength: 0.14,
+  bloomRadius: 0.32,
+  bloomThreshold: 1.02,
+};
+const walkLighting = {
+  amount: 0,
+  baseLights: warmLights.map((light) => light.intensity),
+  baseBloom: {
+    strength: bloomPass.strength,
+    radius: bloomPass.radius,
+    threshold: bloomPass.threshold,
+  },
+  emissives: [],
+};
 
 /* --------------------------------------------------------------------------
    Orbit controls
@@ -396,6 +444,7 @@ applyRainLevel();
 function cycleRain() {
   rainLevel = (rainLevel + 1) % RAIN_LEVELS.length;
   applyRainLevel();
+  applyRainSoundLevel();
 }
 
 function updateRain(dt) {
@@ -432,6 +481,209 @@ function updateRain(dt) {
   }
   rainGeo.attributes.position.needsUpdate = true;
 }
+
+/* --------------------------------------------------------------------------
+   Rain soundscape — real CC0 field recordings mixed with Web Audio.
+
+   Four loops cut from recordings made in the same courtyard (credits in
+   assets/audio/README.md): rain-light / rain-medium / rain-heavy are the
+   three beds, rain-detail is a quiet close-up spout layer. Each loop was
+   RMS-normalised and cross-faded at its seam so it loops without a click.
+   Changing the rain level cross-fades the three beds and scales the detail
+   layer.
+
+   The AudioContext is created at page load and a resume() is attempted
+   straight away, so browsers that allow autoplay start the rain immediately.
+   When the browser blocks it until a gesture, #soundWake asks for one click
+   (anywhere); the first gesture only wakes audio and does not toggle the
+   sound off.
+   -------------------------------------------------------------------------- */
+
+const SOUND_PREF_KEY = 'rainy-corner-sound';
+const RAIN_AUDIO_FILES = {
+  light: new URL('../assets/audio/rain-light.mp3', import.meta.url).href,
+  medium: new URL('../assets/audio/rain-medium.mp3', import.meta.url).href,
+  heavy: new URL('../assets/audio/rain-heavy.mp3', import.meta.url).href,
+  detail: new URL('../assets/audio/rain-detail.mp3', import.meta.url).href,
+};
+const RAIN_SOUND_LEVELS = [
+  { bed: 'light', detailGain: 0.36 },
+  { bed: 'medium', detailGain: 0.58 },
+  { bed: 'heavy', detailGain: 0.82 },
+];
+
+let soundEnabled = (() => {
+  const q = params.get('sound');
+  if (q === '0') return false;
+  if (q === '1') return true;
+  try {
+    return window.localStorage.getItem(SOUND_PREF_KEY) !== 'off';
+  } catch (error) {
+    return true;
+  }
+})();
+let rainAudio = null;
+let soundWakeGuardUntil = 0;
+
+function createRainAudio() {
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return null;
+  let ctx;
+  try {
+    ctx = new AudioCtor({ latencyHint: 'playback' });
+  } catch (error) {
+    ctx = new AudioCtor();
+  }
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(ctx.destination);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  master.connect(analyser);
+  return { ctx, master, analyser, layers: {}, ready: false, failed: false };
+}
+
+function glideAudioParam(param, value, ctx, timeConstant = 0.16) {
+  const now = ctx.currentTime;
+  param.cancelScheduledValues(now);
+  param.setTargetAtTime(value, now, timeConstant);
+}
+
+function setLayerGain(key, value, timeConstant) {
+  const layer = rainAudio.layers[key];
+  if (layer) glideAudioParam(layer.gain, value, rainAudio.ctx, timeConstant);
+}
+
+function applyRainSoundLevel() {
+  if (!rainAudio || !rainAudio.ready) return;
+  const profile = RAIN_SOUND_LEVELS[rainLevel];
+  for (const key of ['light', 'medium', 'heavy']) {
+    setLayerGain(key, key === profile.bed ? 1 : 0, 0.38);
+  }
+  setLayerGain('detail', profile.detailGain, 0.3);
+}
+
+function soundIsWaiting() {
+  return !!(
+    soundEnabled &&
+    rainAudio &&
+    rainAudio.ready &&
+    !rainAudio.failed &&
+    rainAudio.ctx.state !== 'running'
+  );
+}
+
+function syncSoundButton() {
+  btnSound.setAttribute('aria-pressed', String(soundEnabled));
+  const waiting = soundIsWaiting();
+  btnSound.title = !soundEnabled
+    ? '雨声：关（M）'
+    : waiting
+      ? '雨声：点击任意处开启（M）'
+      : '雨声：开（M）';
+  btnSound.setAttribute(
+    'aria-label',
+    !soundEnabled ? '雨声：关' : waiting ? '雨声：点击任意处开启' : '雨声：开',
+  );
+  soundWake.hidden = !waiting;
+}
+
+function failRainAudio(error) {
+  console.warn('雨声素材加载失败：', error);
+  if (rainAudio) rainAudio.failed = true;
+  soundEnabled = false;
+  btnSound.disabled = true;
+  btnSound.title = '雨声加载失败';
+  syncSoundButton();
+}
+
+async function loadRainAudio(audio) {
+  const keys = Object.keys(RAIN_AUDIO_FILES);
+  const entries = await Promise.all(
+    keys.map(async (key) => {
+      const response = await fetch(RAIN_AUDIO_FILES[key]);
+      if (!response.ok) throw new Error(`rain audio ${key}: HTTP ${response.status}`);
+      const data = await response.arrayBuffer();
+      return [key, await audio.ctx.decodeAudioData(data)];
+    }),
+  );
+  if (audio !== rainAudio) return;
+
+  for (const [key, buffer] of entries) {
+    const source = audio.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const gain = audio.ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(gain);
+    gain.connect(audio.master);
+    source.start();
+    audio.layers[key] = gain;
+  }
+
+  audio.ready = true;
+  applyRainSoundLevel();
+  syncSoundButton();
+  glideAudioParam(audio.master.gain, soundEnabled ? 1 : 0, audio.ctx, 0.24);
+  if (audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {});
+}
+
+function ensureRainAudio() {
+  if (!soundEnabled) return null;
+  if (rainAudio) {
+    if (rainAudio.ready && rainAudio.ctx.state === 'suspended') rainAudio.ctx.resume().catch(() => {});
+    return rainAudio;
+  }
+  let audio = null;
+  try {
+    audio = createRainAudio();
+  } catch (error) {
+    console.warn('无法创建 AudioContext：', error);
+  }
+  if (!audio) {
+    failRainAudio(new Error('Web Audio not available'));
+    return null;
+  }
+  rainAudio = audio;
+  audio.ctx.addEventListener('statechange', syncSoundButton);
+  loadRainAudio(audio).catch(failRainAudio);
+  audio.ctx.resume().catch(() => {});
+  syncSoundButton();
+  return rainAudio;
+}
+
+function toggleSound() {
+  /* The click that wakes a suspended context is the first gesture — let it
+     start the rain rather than toggling the sound straight back off. */
+  if (soundEnabled && performance.now() < soundWakeGuardUntil) return;
+  soundEnabled = !soundEnabled;
+  try {
+    window.localStorage.setItem(SOUND_PREF_KEY, soundEnabled ? 'on' : 'off');
+  } catch (error) {
+    /* private mode: the toggle still works for this visit */
+  }
+  syncSoundButton();
+  if (soundEnabled) {
+    ensureRainAudio();
+    if (rainAudio && rainAudio.ctx.state === 'suspended') rainAudio.ctx.resume().catch(() => {});
+    if (rainAudio) glideAudioParam(rainAudio.master.gain, 1, rainAudio.ctx, 0.14);
+  } else if (rainAudio) {
+    glideAudioParam(rainAudio.master.gain, 0, rainAudio.ctx, 0.1);
+  }
+}
+
+function wakeRainAudio() {
+  if (!soundEnabled || !rainAudio) return;
+  if (rainAudio.ctx.state !== 'running') {
+    soundWakeGuardUntil = performance.now() + 600;
+    rainAudio.ctx.resume().catch(() => {});
+  }
+}
+
+syncSoundButton();
+if (soundEnabled) ensureRainAudio();
+window.addEventListener('pointerdown', wakeRainAudio, { capture: true, passive: true });
+window.addEventListener('keydown', wakeRainAudio, true);
 
 /* --------------------------------------------------------------------------
    Puddle ripples
@@ -633,6 +885,7 @@ function updateAssembly(nowMs) {
 
 function replayAssembly() {
   if (!model) return;
+  if (walk.active) leaveWalk();
   restoreAssemblyTargets();
   startAssembly({ delay: 0.08 });
 }
@@ -690,6 +943,14 @@ loader.load(
         m.depthWrite = false;
       }
     }
+    for (const m of materials) {
+      if (m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.002) {
+        walkLighting.emissives.push({
+          material: m,
+          intensity: m.emissiveIntensity ?? 1,
+        });
+      }
+    }
 
     if (statTris) statTris.textContent = `${(tris / 1000).toFixed(1)}k`;
     console.log(
@@ -699,6 +960,8 @@ loader.load(
     scene.add(model);
     setupRipples(model);
     prepareAssembly();
+    setupDoor();
+    btnWalk.disabled = false;
 
     if (noAnim) {
       restoreAssemblyTargets();
@@ -711,6 +974,8 @@ loader.load(
     if (requestedView !== 'corner' || still) {
       applyViewInstant(requestedView);
     }
+
+    if (autoWalk) enterWalk({ lock: false });
   },
   (event) => {
     if (event && event.total) {
@@ -806,6 +1071,435 @@ function updateCamera(nowMs) {
 }
 
 /* --------------------------------------------------------------------------
+   First-person walk mode
+   -------------------------------------------------------------------------- */
+
+const WALK_EYE = 1.62;
+const WALK_RADIUS = 0.21;
+const WALK_BOUNDS = { minX: -5.93, maxX: 4.5, minZ: -6.3, maxZ: 5.7 };
+const WALK_MOVE_KEYS = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'ArrowUp',
+  'ArrowLeft',
+  'ArrowDown',
+  'ArrowRight',
+  'ShiftLeft',
+  'ShiftRight',
+]);
+
+// AABB footprints [minX, maxX, minZ, maxZ]. Only low / blocking obstructions are
+// listed — the store's wall shell and glazing enclose the interior, so their
+// full bounds cannot be used as solid boxes.
+const WALK_COLLIDERS = [
+  [-6.4, 2.2, 0.45, 0.82], // front wall, left of the sliding doors
+  [4.2, 4.7, 0.45, 0.82], // front wall, right of the sliding doors
+  [4.3, 4.7, -6.7, 0.82], // right wall
+  [-6.4, -5.9, -6.7, 0.82], // left wall
+  [-6.4, 4.7, -6.65, -6.43], // back wall
+  [0.87, 3.77, -4.82, -4.12], // checkout, front run
+  [3.3, 3.96, -4.82, -2.27], // checkout, side run
+  [-4.37, 1.0, -3.24, -2.3], // central gondola
+  [-5.63, 0.64, -6.34, -5.66], // drinks fridge
+  [-2.15, 0.05, -1.65, -0.64], // ice-cream freezer
+  [-6.05, -3.49, -1.5, -0.86], // magazine rack
+  [-5.8, -5.25, -4.74, -2.35], // wall shelf
+  [3.58, 4.38, -1.7, -0.9], // ATM
+  [3.74, 4.26, -0.43, -0.01], // basket stack
+  [1.91, 2.45, 1.09, 1.64], // umbrella stand
+  [1.26, 1.84, 1.3, 1.62], // A-frame menu board
+  [-5.5, -5.06, 1.27, 3.06], // parked bicycle (left)
+  [4.4, 5.9, 1.65, 2.25], // recycling bins
+  [4.4, 5.45, -4.54, -2.56], // vending machines
+];
+
+const walk = {
+  active: false,
+  x: 3.2,
+  z: 4.15,
+  yaw: 0,
+  pitch: -0.035,
+  groundY: 0.19,
+  vx: 0,
+  vz: 0,
+  bobT: 0,
+  bobAmp: 0,
+  keys: new Set(),
+  stickX: 0,
+  stickY: 0,
+  look: null,
+  saved: null,
+  locked: false,
+};
+let resetWalkStick = () => {};
+
+let doorOpen = 0;
+const doorLeaves = [];
+
+function walkFov() {
+  return camera.aspect < 0.8 ? 74 : 68;
+}
+
+function groundHeightAt(z) {
+  if (z <= 0.55) return 0.46;
+  if (z >= 1.0) return 0.19;
+  return 0.19 + ((1.0 - z) / 0.45) * (0.46 - 0.19);
+}
+
+function setupDoor() {
+  doorLeaves.length = 0;
+  doorOpen = 0;
+  if (!model) return;
+  const sides = [
+    { shift: 0.96, z: 0, names: ['store_door_glass_l', 'store_door_metal_l', 'store_door_decal_l'] },
+    { shift: 1.68, z: 0.03, names: ['store_door_glass_r', 'store_door_metal_r', 'store_door_decal_r'] },
+  ];
+  for (const side of sides) {
+    for (const name of side.names) {
+      const node = model.getObjectByName(name);
+      if (!node) {
+        console.warn('[diorama] sliding door part not found:', name);
+        continue;
+      }
+      doorLeaves.push({
+        node,
+        baseX: node.position.x,
+        baseZ: node.position.z,
+        shift: side.shift,
+        z: side.z,
+      });
+    }
+  }
+}
+
+function updateDoor(dt) {
+  if (!model) return;
+  const nearDoor =
+    walk.active && Math.abs(walk.x - 3.2) < 1.35 && walk.z > -1.15 && walk.z < 2.25;
+  const target = nearDoor ? 1 : 0;
+  doorOpen += (target - doorOpen) * (1 - Math.exp(-(nearDoor ? 6.8 : 4.6) * dt));
+  if (nearDoor && doorOpen > 0.998) doorOpen = 1;
+  if (!nearDoor && doorOpen < 0.002) doorOpen = 0;
+  for (const leaf of doorLeaves) {
+    leaf.node.position.x = leaf.baseX - leaf.shift * doorOpen;
+    leaf.node.position.z = leaf.baseZ + leaf.z * doorOpen;
+  }
+}
+
+function walkBlocked(x, z) {
+  if (x < WALK_BOUNDS.minX || x > WALK_BOUNDS.maxX || z < WALK_BOUNDS.minZ || z > WALK_BOUNDS.maxZ) {
+    return true;
+  }
+  for (const r of WALK_COLLIDERS) {
+    if (
+      x > r[0] - WALK_RADIUS &&
+      x < r[1] + WALK_RADIUS &&
+      z > r[2] - WALK_RADIUS &&
+      z < r[3] + WALK_RADIUS
+    ) {
+      return true;
+    }
+  }
+  // The entrance leaves slide away when the player approaches. Until they
+  // have moved far enough, both leaves still count as solid.
+  if (z + WALK_RADIUS > 0.61 && z - WALK_RADIUS < 0.81) {
+    const leftX = 2.71 - 0.96 * doorOpen;
+    const rightX = 3.71 - 1.68 * doorOpen;
+    if (Math.abs(x - leftX) < 0.5 + WALK_RADIUS) return true;
+    if (Math.abs(x - rightX) < 0.5 + WALK_RADIUS) return true;
+  }
+  return false;
+}
+
+function requestLookLock() {
+  if (document.pointerLockElement === canvas) return;
+  if (!window.matchMedia('(hover: hover)').matches) return;
+  if (typeof canvas.requestPointerLock !== 'function') return;
+  try {
+    const result = canvas.requestPointerLock();
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch (error) {
+    /* drag-to-look still works when the browser refuses pointer lock */
+  }
+}
+
+function enterWalk({ lock = true } = {}) {
+  if (!model || walk.active) return;
+  restoreAssemblyTargets();
+  if (camTween) finishCameraTween();
+  walk.saved = {
+    pos: camera.position.clone(),
+    target: controls.target.clone(),
+    fov: camera.fov,
+    autoRotate: controls.autoRotate,
+    view: viewButtons.find((b) => b.classList.contains('is-active'))?.dataset.view ?? null,
+  };
+  camTween = null;
+  introRunning = false;
+  controls.enabled = false;
+  setAutoRotate(false);
+  setActiveView(null);
+
+  walk.active = true;
+  walk.x = 3.2;
+  walk.z = 4.15;
+  walk.yaw = 0;
+  walk.pitch = -0.035;
+  walk.groundY = groundHeightAt(walk.z);
+  walk.vx = 0;
+  walk.vz = 0;
+  walk.bobT = 0;
+  walk.bobAmp = 0;
+  walk.keys.clear();
+  walk.stickX = 0;
+  walk.stickY = 0;
+  walk.look = null;
+  walk.locked = false;
+
+  camera.fov = walkFov();
+  camera.updateProjectionMatrix();
+  camera.rotation.order = 'YXZ';
+  camera.position.set(walk.x, walk.groundY + WALK_EYE, walk.z);
+  camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
+
+  body.classList.add('walk-mode');
+  btnWalk.setAttribute('aria-pressed', 'true');
+  btnWalk.setAttribute('aria-label', '离开第一视角');
+  btnWalk.title = '离开第一视角（V / Esc）';
+  if (walkLabel) walkLabel.textContent = '离开';
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
+  if (lock) requestLookLock();
+}
+
+function leaveWalk() {
+  if (!walk.active) return;
+  walk.active = false;
+  walk.keys.clear();
+  walk.look = null;
+  walk.stickX = 0;
+  walk.stickY = 0;
+  resetWalkStick();
+  if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+  body.classList.remove('walk-mode');
+  btnWalk.setAttribute('aria-pressed', 'false');
+  btnWalk.setAttribute('aria-label', '进入第一视角');
+  btnWalk.title = '进入第一视角（V）';
+  if (walkLabel) walkLabel.textContent = '入店';
+  walk.locked = false;
+
+  const saved = walk.saved;
+  walk.saved = null;
+  if (saved) {
+    camera.fov = saved.fov;
+    camera.updateProjectionMatrix();
+    camera.rotation.order = 'XYZ';
+    camera.position.copy(saved.pos);
+    controls.target.copy(saved.target);
+    camera.lookAt(saved.target);
+    controls.enabled = true;
+    controls.update();
+    setAutoRotate(saved.autoRotate);
+    setActiveView(saved.view);
+  } else {
+    controls.enabled = true;
+  }
+}
+
+function updateWalk(dt) {
+  if (!walk.active) return;
+  const k = walk.keys;
+  let f = 0;
+  let s = 0;
+  if (k.has('KeyW') || k.has('ArrowUp')) f += 1;
+  if (k.has('KeyS') || k.has('ArrowDown')) f -= 1;
+  if (k.has('KeyD') || k.has('ArrowRight')) s += 1;
+  if (k.has('KeyA') || k.has('ArrowLeft')) s -= 1;
+  f -= walk.stickY;
+  s += walk.stickX;
+  const mag = Math.hypot(f, s);
+  if (mag > 1) {
+    f /= mag;
+    s /= mag;
+  }
+  const sprint = k.has('ShiftLeft') || k.has('ShiftRight');
+  const speed = sprint ? 4.1 : 2.55;
+  const sinY = Math.sin(walk.yaw);
+  const cosY = Math.cos(walk.yaw);
+  const tvx = (s * cosY - f * sinY) * speed;
+  const tvz = (-s * sinY - f * cosY) * speed;
+  const accel = 1 - Math.exp(-(mag > 0.01 ? 11 : 15) * dt);
+  walk.vx += (tvx - walk.vx) * accel;
+  walk.vz += (tvz - walk.vz) * accel;
+
+  const dx = walk.vx * dt;
+  const dz = walk.vz * dt;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.08));
+  const sx = dx / steps;
+  const sz = dz / steps;
+  for (let i = 0; i < steps; i++) {
+    if (!walkBlocked(walk.x + sx, walk.z)) walk.x += sx;
+    else walk.vx = 0;
+    if (!walkBlocked(walk.x, walk.z + sz)) walk.z += sz;
+    else walk.vz = 0;
+  }
+
+  const ground = groundHeightAt(walk.z);
+  walk.groundY += (ground - walk.groundY) * (1 - Math.exp(-12 * dt));
+  const moving = Math.hypot(walk.vx, walk.vz) > 0.25;
+  walk.bobAmp += ((moving ? 1 : 0) - walk.bobAmp) * (1 - Math.exp(-9 * dt));
+  if (moving) walk.bobT += dt * (sprint ? 12.5 : 9.2);
+  const bob = Math.sin(walk.bobT) * 0.02 * walk.bobAmp;
+
+  camera.position.set(walk.x, walk.groundY + WALK_EYE + bob, walk.z);
+  camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
+}
+
+function updateWalkLighting(dt) {
+  const lighting = walkLighting;
+  // Start calming the shop down while you are crossing the forecourt, so the
+  // glass door opens onto readable shelves instead of a wall of bloom. Far
+  // out on the street the original diorama lighting stays untouched.
+  const target = walk.active
+    ? 1 - THREE.MathUtils.smoothstep(walk.z, 1.9, 3.0)
+    : 0;
+  if (lighting.amount === target) return;
+
+  lighting.amount += (target - lighting.amount) * (1 - Math.exp(-7 * dt));
+  if (Math.abs(target - lighting.amount) < 0.001) lighting.amount = target;
+  const amount = lighting.amount;
+
+  const pointMix = 1 - (1 - WALK_LIGHTING.pointScale) * amount;
+  for (let i = 0; i < warmLights.length; i++) {
+    warmLights[i].intensity = lighting.baseLights[i] * pointMix;
+  }
+  const bloom = lighting.baseBloom;
+  bloomPass.strength = bloom.strength + (WALK_LIGHTING.bloomStrength - bloom.strength) * amount;
+  bloomPass.radius = bloom.radius + (WALK_LIGHTING.bloomRadius - bloom.radius) * amount;
+  bloomPass.threshold =
+    bloom.threshold + (WALK_LIGHTING.bloomThreshold - bloom.threshold) * amount;
+  const emissiveMix = 1 - (1 - WALK_LIGHTING.emissiveScale) * amount;
+  for (const entry of lighting.emissives) {
+    entry.material.emissiveIntensity = entry.intensity * emissiveMix;
+  }
+}
+
+document.addEventListener('mousemove', (event) => {
+  if (!walk.active || document.pointerLockElement !== canvas) return;
+  const dx = clamp(event.movementX || 0, -80, 80);
+  const dy = clamp(event.movementY || 0, -80, 80);
+  walk.yaw -= dx * 0.0022;
+  walk.pitch = clamp(walk.pitch - dy * 0.0022, -1.15, 1.15);
+});
+
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  if (locked) {
+    walk.locked = true;
+  } else if (walk.active && walk.locked) {
+    walk.locked = false;
+    leaveWalk();
+  } else {
+    walk.locked = false;
+  }
+});
+document.addEventListener('pointerlockerror', () => {
+  walk.locked = false;
+});
+
+canvas.addEventListener('pointerdown', (event) => {
+  if (!walk.active || document.pointerLockElement === canvas || walk.look) return;
+  walk.look = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  try {
+    canvas.setPointerCapture(event.pointerId);
+  } catch (error) {
+    /* ignore */
+  }
+  if (event.cancelable) event.preventDefault();
+});
+canvas.addEventListener('pointermove', (event) => {
+  const look = walk.look;
+  if (!walk.active || !look || look.id !== event.pointerId) return;
+  const dx = event.clientX - look.x;
+  const dy = event.clientY - look.y;
+  look.x = event.clientX;
+  look.y = event.clientY;
+  const sens = event.pointerType === 'touch' ? 0.0042 : 0.003;
+  walk.yaw -= dx * sens;
+  walk.pitch = clamp(walk.pitch - dy * sens, -1.15, 1.15);
+});
+function endWalkLook(event) {
+  if (walk.look && walk.look.id === event.pointerId) walk.look = null;
+}
+canvas.addEventListener('pointerup', endWalkLook);
+canvas.addEventListener('pointercancel', endWalkLook);
+canvas.addEventListener('lostpointercapture', endWalkLook);
+
+if (walkStick && walkStickNub) {
+  let stickPointer = null;
+  const setStickFromEvent = (event) => {
+    const rect = walkStick.getBoundingClientRect();
+    const max = rect.width * 0.36;
+    let dx = event.clientX - rect.left - rect.width / 2;
+    let dy = event.clientY - rect.top - rect.height / 2;
+    const len = Math.hypot(dx, dy);
+    if (len > max) {
+      dx = (dx / len) * max;
+      dy = (dy / len) * max;
+    }
+    walk.stickX = dx / max;
+    walk.stickY = dy / max;
+    walkStickNub.style.transform = `translate(${dx}px, ${dy}px)`;
+  };
+  resetWalkStick = () => {
+    const pointerId = stickPointer;
+    stickPointer = null;
+    if (pointerId !== null) {
+      try {
+        walkStick.releasePointerCapture(pointerId);
+      } catch (error) {
+        /* ignore */
+      }
+    }
+    walk.stickX = 0;
+    walk.stickY = 0;
+    walkStickNub.style.transform = '';
+    walkStick.classList.remove('is-active');
+  };
+  const releaseStick = (event) => {
+    if (stickPointer !== event.pointerId) return;
+    resetWalkStick();
+  };
+  walkStick.addEventListener('pointerdown', (event) => {
+    if (!walk.active || stickPointer !== null) return;
+    if (event.pointerType === 'touch') body.classList.add('has-touch');
+    event.preventDefault();
+    stickPointer = event.pointerId;
+    walkStick.classList.add('is-active');
+    try {
+      walkStick.setPointerCapture(event.pointerId);
+    } catch (error) {
+      /* ignore */
+    }
+    setStickFromEvent(event);
+  });
+  // Window-level fallbacks keep tracking when pointer capture is unavailable
+  // or the finger leaves the ring; the pointer id guards other touches.
+  window.addEventListener('pointermove', (event) => {
+    if (stickPointer === event.pointerId) setStickFromEvent(event);
+  });
+  window.addEventListener('pointerup', releaseStick);
+  window.addEventListener('pointercancel', releaseStick);
+  walkStick.addEventListener('lostpointercapture', releaseStick);
+  window.addEventListener('blur', resetWalkStick);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetWalkStick();
+  });
+}
+
+/* --------------------------------------------------------------------------
    UI wiring
    -------------------------------------------------------------------------- */
 
@@ -850,7 +1544,9 @@ for (const btn of viewButtons) {
 }
 btnAuto.addEventListener('click', toggleAuto);
 btnRain.addEventListener('click', cycleRain);
+btnSound.addEventListener('click', toggleSound);
 btnReplay.addEventListener('click', replayAssembly);
+btnWalk.addEventListener('click', () => (walk.active ? leaveWalk() : enterWalk()));
 btnFull.addEventListener('click', toggleFullscreen);
 if (!document.documentElement.requestFullscreen) btnFull.hidden = true;
 
@@ -868,26 +1564,62 @@ controls.addEventListener('start', () => {
 canvas.addEventListener(
   'pointerdown',
   () => {
-    if (camTween) finishCameraTween();
+    if (!walk.active && camTween) finishCameraTween();
   },
   { capture: true },
 );
 canvas.addEventListener(
   'wheel',
   () => {
-    if (camTween) finishCameraTween();
+    if (!walk.active && camTween) finishCameraTween();
   },
   { capture: true, passive: true },
 );
 
 canvas.addEventListener('dblclick', () => {
-  if (model) setView('corner');
+  if (!walk.active && model) setView('corner');
 });
 
 window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
   const tag = (event.target && event.target.tagName) || '';
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+
+  if (event.code === 'KeyV') {
+    if (event.repeat) return;
+    if (model) {
+      if (walk.active) leaveWalk();
+      else enterWalk();
+    }
+    return;
+  }
+
+  if (walk.active) {
+    if (event.code === 'Escape') {
+      leaveWalk();
+      return;
+    }
+    if (WALK_MOVE_KEYS.has(event.code)) {
+      walk.keys.add(event.code);
+      if (event.code.startsWith('Arrow')) event.preventDefault();
+      return;
+    }
+    if (event.repeat) return;
+    switch ((event.key || '').toLowerCase()) {
+      case 'r':
+        cycleRain();
+        break;
+      case 'm':
+        toggleSound();
+        break;
+      case 'f':
+        toggleFullscreen();
+        break;
+      default:
+        break;
+    }
+    return;
+  }
 
   if (event.code === 'Space') {
     if (tag === 'BUTTON') return;
@@ -909,6 +1641,9 @@ window.addEventListener('keydown', (event) => {
     case 'r':
       cycleRain();
       break;
+    case 'm':
+      toggleSound();
+      break;
     case 'a':
       replayAssembly();
       break;
@@ -920,11 +1655,21 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+window.addEventListener('keyup', (event) => {
+  walk.keys.delete(event.code);
+});
+
+window.addEventListener('blur', () => {
+  walk.keys.clear();
+  walk.look = null;
+});
+
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = Math.max(1, window.innerHeight);
   const dpr = getDpr();
   camera.aspect = w / h;
+  if (walk.active) camera.fov = walkFov();
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
@@ -963,7 +1708,10 @@ function frame() {
   const now = performance.now();
 
   bootFrames++;
-  updateCamera(now);
+  if (walk.active) updateWalk(dt);
+  else updateCamera(now);
+  updateDoor(dt);
+  updateWalkLighting(dt);
   updateAssembly(now);
   updateRain(dt);
   updateRipples(dt);
@@ -985,6 +1733,9 @@ window.__diorama = {
   composer,
   controls,
   bloomPass,
+  get rainAudio() {
+    return rainAudio;
+  },
   get model() {
     return model;
   },
@@ -997,7 +1748,21 @@ window.__diorama = {
       view: viewButtons.find((b) => b.classList.contains('is-active'))?.dataset.view ?? null,
       autoRotate: controls.autoRotate,
       rain: RAIN_LEVELS[rainLevel].name,
+      sound: soundEnabled ? 'on' : 'off',
+      soundContext: rainAudio ? rainAudio.ctx.state : 'none',
       assembling: !!assembly,
+      walking: walk.active,
+      walk: walk.active
+        ? {
+            x: walk.x,
+            z: walk.z,
+            yaw: walk.yaw,
+            pitch: walk.pitch,
+            door: doorOpen,
+            stick: [walk.stickX, walk.stickY],
+            speed: Math.hypot(walk.vx, walk.vz),
+          }
+        : null,
       camera: camera.position.toArray(),
       target: controls.target.toArray(),
     };
@@ -1005,5 +1770,8 @@ window.__diorama = {
   setView,
   setAutoRotate,
   cycleRain,
+  toggleSound,
   replayAssembly,
+  enterWalk,
+  leaveWalk,
 };

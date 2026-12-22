@@ -267,22 +267,26 @@ store_walls_main = union([
 store_walls_cream = union([
   T(10.42, 0.50, 0.22, -0.80, 2.98, 0.62),
   T(10.42, 1.00, 0.22, -0.80, 3.73, 0.62),
-  T(0.20, 2.80, 0.23, -5.98, 1.75, 0.63),
+  # the two edge columns start at z=0.60 (the wall's front plane) so their
+  # inside face does not fight with the main wall's inside face
+  T(0.20, 2.80, 0.145, -5.98, 1.75, 0.6725),
   T(0.20, 2.80, 0.23, -1.77, 1.75, 0.63),
   T(0.20, 2.80, 0.23, 2.12, 1.75, 0.63),
-  T(0.20, 2.80, 0.23, 4.38, 1.75, 0.63)
+  T(0.20, 2.80, 0.145, 4.38, 1.75, 0.6725)
 ]) | mat("store_cream", color=C_cream, roughness=0.74)
 
-store_sill = T(10.42, 0.38, 0.22, -0.80, 0.55, 0.62)
+# set 1 cm behind the teal wainscot band (front at z=0.73) so the two
+# cream/teal front faces never share a plane (that caused visible z-fighting)
+store_sill = T(10.42, 0.38, 0.22, -0.80, 0.55, 0.61)
   | mat("store_cream_dark", color=C_cream_dark, roughness=0.76)
 
 # --- painted teal wainscot bands and column caps ---------------------------
 store_wainscot = union([
   T(10.42, 0.42, 0.06, -0.80, 0.58, 0.70),
-  T(0.06, 0.42, 7.20, 4.52, 0.58, -3.00),
-  T(0.06, 0.42, 7.20, -6.12, 0.58, -3.00),
-  T(0.06, 0.10, 7.20, 4.53, 2.73, -3.00),
-  T(0.06, 0.10, 7.20, -6.13, 2.73, -3.00),
+  T(0.06, 0.42, 7.17, 4.52, 0.58, -2.985),
+  T(0.06, 0.42, 7.17, -6.12, 0.58, -2.985),
+  T(0.06, 0.10, 7.17, 4.53, 2.73, -2.985),
+  T(0.06, 0.10, 7.17, -6.13, 2.73, -2.985),
   T(10.50, 0.10, 0.06, -0.80, 2.73, 0.72),
   T(0.26, 0.14, 3.20, 4.40, 1.28, -1.80),
   T(0.26, 0.14, 3.20, 4.40, 2.72, -1.80),
@@ -300,10 +304,16 @@ store_wainscot = union([
 store_glass = union([
   T(3.98, 2.02, 0.03, -3.86, 1.73, 0.655),
   T(3.66, 2.02, 0.03, 0.19, 1.73, 0.655),
-  T(0.03, 1.96, 2.90, 4.525, 1.73, -1.80),
-  T(0.99, 2.12, 0.02, 2.71, 1.52, 0.685),
-  T(0.99, 2.12, 0.02, 3.71, 1.52, 0.685)
+  T(0.03, 1.96, 2.90, 4.525, 1.73, -1.80)
 ]) | mat("store_glass", color=C_glass, alpha=0.16, roughness=0.08, double_sided=true)
+
+# The two sliding entrance leaves are top-level parts so the viewer can
+# animate them independently in first-person walk mode.
+store_door_glass_l = T(0.99, 2.12, 0.02, 2.71, 1.52, 0.685)
+  | mat("store_glass", color=C_glass, alpha=0.16, roughness=0.08, double_sided=true)
+
+store_door_glass_r = T(0.99, 2.12, 0.02, 3.71, 1.52, 0.685)
+  | mat("store_glass", color=C_glass, alpha=0.16, roughness=0.08, double_sided=true)
 
 store_window_frames = union([
   T(4.20, 0.07, 0.16, -3.86, 0.74, 0.68),
@@ -330,16 +340,20 @@ store_door_frame = union([
   T(0.15, 0.28, 0.10, 2.30, 2.45, 0.70)
 ]) | mat("metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.6)
 
-store_door_metal = union([
+store_door_metal_l = union([
   T(0.045, 2.15, 0.09, 3.20, 1.52, 0.69),
-  T(0.055, 1.00, 0.08, 2.66, 1.28, 0.73),
+  T(0.055, 1.00, 0.08, 2.66, 1.28, 0.73)
+]) | mat("metal", color=C_metal, roughness=0.32, metallic=0.75)
+
+store_door_metal_r = union([
   T(0.055, 1.00, 0.08, 3.75, 1.28, 0.73)
 ]) | mat("metal", color=C_metal, roughness=0.32, metallic=0.75)
 
-store_door_decals = union([
-  T(0.90, 0.20, 0.012, 2.70, 0.67, 0.705),
-  T(0.90, 0.20, 0.012, 3.70, 0.67, 0.705)
-]) | mat("teal", color=C_teal, roughness=0.55)
+store_door_decal_l = T(0.90, 0.20, 0.012, 2.70, 0.67, 0.705)
+  | mat("teal", color=C_teal, roughness=0.55)
+
+store_door_decal_r = T(0.90, 0.20, 0.012, 3.70, 0.67, 0.705)
+  | mat("teal", color=C_teal, roughness=0.55)
 
 store_door_led = T(0.045, 0.045, 0.02, 2.36, 2.49, 0.77)
   | mat("orange_glow", color=C_orange_light, emissive=(1.0, 0.42, 0.12), emissive_strength=2.0, roughness=0.4)
@@ -450,7 +464,8 @@ store_camera_led = T(0.05, 0.05, 0.05, 3.93, 2.77, 2.12)
   | mat("orange_glow", color=C_orange_light, emissive=(1.0, 0.42, 0.12), emissive_strength=2.0, roughness=0.4)
 
 # --- roof plant -------------------------------------------------------------
-store_roof_slab = T(10.72, 0.14, 7.42, -0.80, 4.34, -3.00)
+# keep the roof slab 2 cm clear of the sign body side face (x = 4.56)
+store_roof_slab = T(10.68, 0.14, 7.42, -0.80, 4.34, -3.00)
   | mat("roof", color=C_roof_dark, roughness=0.8)
 
 store_roof_parapet = union([
@@ -498,7 +513,7 @@ store_floodlight = union([
 
 # --- groups -----------------------------------------------------------------
 group("store/shell", ["store_foundation", "store_floor", "store_walls_main", "store_walls_cream", "store_sill", "store_wainscot"])
-group("store/glazing", ["store_glass", "store_window_frames", "store_door_frame", "store_door_metal", "store_door_decals", "store_door_led", "store_mat_frame", "store_mat_inlay", "store_mat_text"])
+group("store/glazing", ["store_glass", "store_window_frames", "store_door_frame", "store_door_metal_l", "store_door_metal_r", "store_door_decal_l", "store_door_decal_r", "store_door_glass_l", "store_door_glass_r", "store_door_led", "store_mat_frame", "store_mat_inlay", "store_mat_text"])
 group("store/canopy", ["store_canopy", "store_canopy_soffit", "store_canopy_lights"])
 group("store/signage", ["store_sign_body", "store_sign_front", "store_sign_side", "store_sign_border", "store_sign_hoshi", "store_sign_24h", "store_sign_open", "store_sign_star", "store_sign_side_hoshi", "store_sign_side_small", "store_sign_side_star", "store_atm_text"])
 group("store/roof", ["store_roof_slab", "store_roof_parapet", "store_roof_ac_body", "store_roof_ac_fans", "store_roof_pipes", "store_side_awning", "store_side_awning_soffit", "store_floodlight"])
@@ -660,12 +675,10 @@ int_fridge_handles = union([
 ]) | mat("metal", color=C_metal, roughness=0.32, metallic=0.75)
 
 # --- central double-sided gondola -------------------------------------------
-int_gondola_base = union([
-  T(5.30, 0.20, 0.90, -1.70, 0.55, -2.77),
-  T(0.10, 1.38, 0.86, -4.32, 1.23, -2.77),
-  T(0.10, 1.38, 0.86, 0.92, 1.23, -2.77),
-  T(5.05, 0.24, 0.08, -1.70, 2.02, -2.40)
-]) | mat("teal_dark", color=C_teal_dark, roughness=0.5)
+# the two end panels and the top cap live in int_gondola_teal — they used to be
+# repeated here with a different material, which caused z-fighting on 6 faces
+int_gondola_base = T(5.30, 0.20, 0.90, -1.70, 0.55, -2.77)
+  | mat("teal_dark", color=C_teal_dark, roughness=0.5)
 
 int_gondola_teal = union([
   T(0.10, 1.38, 0.86, -4.32, 1.23, -2.77),
@@ -698,10 +711,10 @@ int_gondola_marker_text = text3d("SNACKS  FOOD", height=0.16, depth=0.02)
   | mat("sign_cream", color=C_sign_cream, roughness=0.6, emissive=(0.25, 0.23, 0.17), emissive_strength=0.3)
 
 # --- left wall shelving ------------------------------------------------------
-int_wall_shelf = union([
-  T(0.48, 1.68, 2.30, -5.52, 1.28, -3.55),
-  T(0.54, 0.24, 2.34, -5.52, 2.14, -3.55)
-]) | mat("store_cream", color=C_cream, roughness=0.74)
+# the top cap is a separate teal part (int_wall_shelf_top); it must not be
+# repeated here as store_cream or the two boxes z-fight
+int_wall_shelf = T(0.48, 1.68, 2.30, -5.52, 1.28, -3.55)
+  | mat("store_cream", color=C_cream, roughness=0.74)
 
 int_wall_shelf_top = T(0.54, 0.24, 2.34, -5.52, 2.14, -3.55)
   | mat("teal", color=C_teal, roughness=0.55)
@@ -874,10 +887,12 @@ int_poster_right_text = text3d("OPEN", height=0.20, depth=0.02)
   | rot(90, 0, -90) | move(4.210, 4.75, 1.85)
   | mat("sign_ink", color=C_teal_dark, roughness=0.5)
 
-int_clock = cyl(0.325, 0.03, segs=24) | rot(90, 0, 0) | move(0.90, 6.405, 2.83)
+# the back face of the clock used to sit on the same plane as int_back_accent
+# (z = -6.39): bring the whole clock 2 cm into the room instead
+int_clock = cyl(0.325, 0.03, segs=24) | rot(90, 0, 0) | move(0.90, 6.385, 2.83)
   | mat("sign_face", color=C_sign_face, roughness=0.5, emissive=(0.45, 0.40, 0.27), emissive_strength=0.65)
 
-int_clock_hub = cyl(0.075, 0.035, segs=16) | rot(90, 0, 0) | move(0.90, 6.385, 2.83)
+int_clock_hub = cyl(0.075, 0.035, segs=16) | rot(90, 0, 0) | move(0.90, 6.365, 2.83)
   | mat("orange", color=C_orange, roughness=0.55)
 
 # --- hanging aisle signs -----------------------------------------------------
@@ -1187,7 +1202,7 @@ alley_fans = union(_alley_fans) | mat("prop_metal_dark", color=C_metal_dark, rou
 
 alley_crates = union([
   T(0.50, 0.30, 0.42, -6.72, 0.33, -5.60),
-  T(0.50, 0.30, 0.42, -6.70, 0.64, -5.60),
+  # the middle crate is a separate orange part (alley_crate_top) now
   T(0.50, 0.30, 0.42, -6.74, 0.95, -5.60),
   T(0.42, 0.22, 0.32, -6.67, 0.28, 0.90)
 ]) | mat("prop_wood_dark", color=C_wood_dark, roughness=0.72)
@@ -1350,15 +1365,11 @@ pylon_face_back = T(1.66, 3.50, 0.02, 5.82, 4.22, 4.925)
 
 pylon_text = union([
   text3d("HOSHI MART", height=0.185, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 5.50),
-  text3d("24H", height=0.62, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 4.70),
   text3d("OPEN 24 HOURS", height=0.10, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 4.10),
   text3d("ATM", height=0.20, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 3.62),
-  text3d("P", height=0.42, depth=0.025) | rot(90, 0, 0) | move(5.82, -5.225, 3.06),
   text3d("HOSHI MART", height=0.185, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 5.50),
-  text3d("24H", height=0.62, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 4.70),
   text3d("OPEN 24 HOURS", height=0.10, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 4.10),
   text3d("ATM", height=0.20, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 3.62),
-  text3d("P", height=0.42, depth=0.025) | rot(90, 0, 180) | move(5.82, -4.895, 3.06)
 ]) | mat("prop_sign_ink", color=C_teal_dark, roughness=0.5)
 
 pylon_orange_text = union([
@@ -1627,10 +1638,14 @@ guardrail_bars = union([
   T(0.03, 0.04, 3.40, 6.32, 0.73, 4.05)
 ]) | mat("prop_rail_metal", color=(0.72, 0.74, 0.69), roughness=0.45, metallic=0.55)
 
+# The 3 diagonal bars are the cut-corner guardrail between the posts at
+# (5.72, 6.32) and (6.32, 5.75). Rotate about the origin first, and only then
+# move the centre to (6.02, -6.035): using at= before rot() bakes the
+# translation and swings the bars across the lot, over the right manhole.
 guardrail_diag = union([
-  box(0.83, 0.055, 0.055, at=(6.02, -6.035, 0.60)) | rot(0, 0, 43.5),
-  box(0.83, 0.055, 0.055, at=(6.02, -6.035, 0.97)) | rot(0, 0, 43.5),
-  box(0.83, 0.04, 0.03, at=(6.02, -6.035, 0.73)) | rot(0, 0, 43.5)
+  box(0.83, 0.055, 0.055) | rot(0, 0, 43.5) | move(6.02, -6.035, 0.60),
+  box(0.83, 0.055, 0.055) | rot(0, 0, 43.5) | move(6.02, -6.035, 0.97),
+  box(0.83, 0.04, 0.03) | rot(0, 0, 43.5) | move(6.02, -6.035, 0.73)
 ]) | mat("prop_rail_metal", color=(0.72, 0.74, 0.69), roughness=0.45, metallic=0.55)
 
 # ===========================================================================
@@ -1648,7 +1663,8 @@ parking_text = text3d("P", height=0.46, depth=0.02)
   | rot(90, 0, 0) | move(1.08, -6.245, 2.32)
   | mat("prop_white", color=C_white_bright, roughness=0.45, emissive=(0.6, 0.65, 0.7), emissive_strength=0.4)
 
-street_sign_pole = CY(0.04, 2.6, 5.88, 1.47, 3.00, 8)
+# the pole stops just below the board top face (y=2.77) to avoid coplanar caps
+street_sign_pole = CY(0.04, 2.50, 5.88, 1.42, 3.00, 8)
   | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
 
 street_sign_boards = union([
@@ -1741,7 +1757,8 @@ utility_box = union([
   T(0.30, 0.18, 0.02, 6.02, 0.83, -7.79)
 ]) | mat("prop_utility_box", color=C_concrete_dark, roughness=0.84)
 
-_bollards = [CY(0.065, 0.70, 5.40 + i * 0.44, 0.52, 6.02, 8) for i in range(3)]
+# posts stop at the underside of the caps (top 0.85) so the top caps are not coplanar
+_bollards = [CY(0.065, 0.68, 5.40 + i * 0.44, 0.51, 6.02, 8) for i in range(3)]
 _bollard_caps = [CY(0.070, 0.04, 5.40 + i * 0.44, 0.85, 6.02, 8) for i in range(3)]
 bollards = union(_bollards) | mat("prop_metal", color=C_metal, roughness=0.4, metallic=0.6)
 bollard_caps = union(_bollard_caps) | mat("prop_orange", color=C_orange, roughness=0.55)

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#060a12">
-<meta name="description" content="雨夜のコンビニ — 一间由 287 个 Sculta 实体零件重建的雨夜便利店街角。拖拽环绕、切换视角、改变雨量，重播整条街的组装过程。">
+<meta name="description" content="雨夜のコンビニ — 一间由 291 个 Sculta 实体零件重建的雨夜便利店街角。拖拽环绕、切换视角、改变雨量，重播整条街的组装过程，也可以按 V 以第一视角走进店里。">
 <title>雨夜のコンビニ — Rainy Corner · Sculta Edition</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./src/viewer.css">
@@ -32,9 +32,9 @@
 <aside class="specs" data-ui aria-label="模型数据">
   <p class="eyebrow eyebrow--end">MODEL</p>
   <dl class="specs__list">
-    <div class="specs__item"><dt>零件</dt><dd id="statParts">287</dd></div>
+    <div class="specs__item"><dt>零件</dt><dd id="statParts">291</dd></div>
     <div class="specs__item"><dt>实例</dt><dd id="statInstances">430</dd></div>
-    <div class="specs__item"><dt>三角面</dt><dd id="statTris">97.3k</dd></div>
+    <div class="specs__item"><dt>三角面</dt><dd id="statTris">96.2k</dd></div>
   </dl>
 </aside>
 
@@ -45,6 +45,10 @@
     <button type="button" class="view-btn" data-view="top" title="俯视视角（3）">俯视</button>
   </div>
   <span class="dock__rule" aria-hidden="true"></span>
+  <button type="button" class="tool" id="btnWalk" aria-pressed="false" aria-label="进入第一视角" title="进入第一视角（V）" disabled>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="11.4" cy="4" r="1.4"/><path d="M11.3 6.2 9.4 11l3 2.2 1 4.1M9.4 11l-2.3 2.2-2.6.4M9.4 11l-1-3.2-2.4-1.2M11.3 6.2l2.6.8 2.1 2.2"/></svg>
+    <span id="walkLabel">入店</span>
+  </button>
   <button type="button" class="tool" id="btnAuto" aria-pressed="true" aria-label="自动环绕" title="自动环绕（空格）">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.9 7.4A6.6 6.6 0 1 0 16.4 12"/><path d="M16.5 3.6v4.1h-4.1"/></svg>
     <span>环绕</span>
@@ -52,6 +56,10 @@
   <button type="button" class="tool" id="btnRain" aria-label="切换雨量" title="切换雨量（R）">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4.4 3.4 8.2M8.9 4.4 7.3 8.2M12.8 4.4l-1.6 3.8M16.7 4.4l-1.6 3.8M6.4 11.6 4.8 15.4M10.3 11.6l-1.6 3.8M14.2 11.6l-1.6 3.8"/></svg>
     <span>雨势 <b id="rainLabel">中雨</b></span>
+  </button>
+  <button type="button" class="tool" id="btnSound" aria-pressed="true" aria-label="雨声" title="开关雨声（M）">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 7.5h3.2L10.9 4v12L6.4 12.5H3.2z"/><path class="sound-wave" d="M13.4 7.4a3.7 3.7 0 0 1 0 5.2M15.7 5.1a7 7 0 0 1 0 9.8"/><path class="sound-slash" d="M4 3.4 16.4 16.6"/></svg>
+    <span>雨声</span>
   </button>
   <button type="button" class="tool" id="btnReplay" aria-label="重播组装" title="重播组装动画（A）">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.6 7.2A6.8 6.8 0 1 1 3.4 12"/><path d="M3.4 3.4v4.2h4.2"/></svg>
@@ -63,7 +71,34 @@
   </button>
 </nav>
 
-<p class="hint" data-ui>拖拽旋转 <span>·</span> 滚轮缩放 <span>·</span> 双击复位 <span>·</span> 1 2 3 切换视角</p>
+<button type="button" class="sound-wake" id="soundWake" hidden aria-label="点击任意处，开启雨声">
+  <span class="sound-wake__pulse" aria-hidden="true"></span>
+  <span>点击任意处，开启雨声</span>
+</button>
+
+<div class="walk-hud" id="walkHud" data-ui>
+  <p class="walk-hud__kicker">FIRST PERSON</p>
+  <p class="walk-hud__title">雨夜 · 入店</p>
+  <p class="walk-hud__help">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动
+    <span>·</span> <kbd>Shift</kbd> 快走
+    <span>·</span> 拖动或鼠标环顾
+    <span>·</span> <kbd>Esc</kbd> 离开
+  </p>
+  <p class="walk-hud__touch">左下摇杆移动 <span>·</span> 拖动屏幕环顾 <span>·</span> 点「离开」返回</p>
+</div>
+<div class="walk-reticle" data-ui aria-hidden="true"></div>
+<div class="walk-stick" id="walkStick" data-ui role="group" aria-label="移动摇杆，按住并拖动">
+  <span class="walk-stick__label" aria-hidden="true">移动</span>
+  <div class="walk-stick__ring">
+    <svg class="walk-stick__marks" viewBox="0 0 100 100" aria-hidden="true">
+      <path d="M50 6.5 53.4 12h-6.8zM50 93.5 53.4 88h-6.8zM6.5 50 12 46.6v6.8zM93.5 50 88 46.6v6.8z"/>
+    </svg>
+    <span class="walk-stick__nub" id="walkStickNub"></span>
+  </div>
+</div>
+
+<p class="hint" data-ui>拖拽旋转 <span>·</span> 滚轮缩放 <span>·</span> 双击复位 <span>·</span> 1 2 3 切换视角 <span>·</span> V 入店</p>
 <p class="credit" data-ui><strong>HOSHI MART</strong><span>SCULTA-PIPE · WATERTIGHT</span></p>
 
 <div class="loader" id="loader" role="status" aria-live="polite">
@@ -71,9 +106,9 @@
   <div class="loader__box">
     <p class="eyebrow eyebrow--center"><span class="eyebrow__tick"></span>SCULTA · 3D DIORAMA</p>
     <p class="loader__title">雨夜のコンビニ</p>
-    <p class="loader__status" id="loaderStatus">正在组装 287 个零件…</p>
+    <p class="loader__status" id="loaderStatus">正在组装 291 个零件…</p>
     <div class="loader__track" aria-hidden="true"><span class="loader__bar" id="loaderBar"></span></div>
-    <div class="loader__meta"><span id="loaderPct">0%</span><span>287 零件 · 430 实例</span></div>
+    <div class="loader__meta"><span id="loaderPct">0%</span><span>291 零件 · 430 实例</span></div>
   </div>
 </div>
 

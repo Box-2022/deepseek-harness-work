@@ -24,22 +24,26 @@ store_walls_main = union([
 store_walls_cream = union([
   T(10.42, 0.50, 0.22, -0.80, 2.98, 0.62),
   T(10.42, 1.00, 0.22, -0.80, 3.73, 0.62),
-  T(0.20, 2.80, 0.23, -5.98, 1.75, 0.63),
+  # the two edge columns start at z=0.60 (the wall's front plane) so their
+  # inside face does not fight with the main wall's inside face
+  T(0.20, 2.80, 0.145, -5.98, 1.75, 0.6725),
   T(0.20, 2.80, 0.23, -1.77, 1.75, 0.63),
   T(0.20, 2.80, 0.23, 2.12, 1.75, 0.63),
-  T(0.20, 2.80, 0.23, 4.38, 1.75, 0.63)
+  T(0.20, 2.80, 0.145, 4.38, 1.75, 0.6725)
 ]) | mat("store_cream", color=C_cream, roughness=0.74)
 
-store_sill = T(10.42, 0.38, 0.22, -0.80, 0.55, 0.62)
+# set 1 cm behind the teal wainscot band (front at z=0.73) so the two
+# cream/teal front faces never share a plane (that caused visible z-fighting)
+store_sill = T(10.42, 0.38, 0.22, -0.80, 0.55, 0.61)
   | mat("store_cream_dark", color=C_cream_dark, roughness=0.76)
 
 # --- painted teal wainscot bands and column caps ---------------------------
 store_wainscot = union([
   T(10.42, 0.42, 0.06, -0.80, 0.58, 0.70),
-  T(0.06, 0.42, 7.20, 4.52, 0.58, -3.00),
-  T(0.06, 0.42, 7.20, -6.12, 0.58, -3.00),
-  T(0.06, 0.10, 7.20, 4.53, 2.73, -3.00),
-  T(0.06, 0.10, 7.20, -6.13, 2.73, -3.00),
+  T(0.06, 0.42, 7.17, 4.52, 0.58, -2.985),
+  T(0.06, 0.42, 7.17, -6.12, 0.58, -2.985),
+  T(0.06, 0.10, 7.17, 4.53, 2.73, -2.985),
+  T(0.06, 0.10, 7.17, -6.13, 2.73, -2.985),
   T(10.50, 0.10, 0.06, -0.80, 2.73, 0.72),
   T(0.26, 0.14, 3.20, 4.40, 1.28, -1.80),
   T(0.26, 0.14, 3.20, 4.40, 2.72, -1.80),
@@ -57,10 +61,16 @@ store_wainscot = union([
 store_glass = union([
   T(3.98, 2.02, 0.03, -3.86, 1.73, 0.655),
   T(3.66, 2.02, 0.03, 0.19, 1.73, 0.655),
-  T(0.03, 1.96, 2.90, 4.525, 1.73, -1.80),
-  T(0.99, 2.12, 0.02, 2.71, 1.52, 0.685),
-  T(0.99, 2.12, 0.02, 3.71, 1.52, 0.685)
+  T(0.03, 1.96, 2.90, 4.525, 1.73, -1.80)
 ]) | mat("store_glass", color=C_glass, alpha=0.16, roughness=0.08, double_sided=true)
+
+# The two sliding entrance leaves are top-level parts so the viewer can
+# animate them independently in first-person walk mode.
+store_door_glass_l = T(0.99, 2.12, 0.02, 2.71, 1.52, 0.685)
+  | mat("store_glass", color=C_glass, alpha=0.16, roughness=0.08, double_sided=true)
+
+store_door_glass_r = T(0.99, 2.12, 0.02, 3.71, 1.52, 0.685)
+  | mat("store_glass", color=C_glass, alpha=0.16, roughness=0.08, double_sided=true)
 
 store_window_frames = union([
   T(4.20, 0.07, 0.16, -3.86, 0.74, 0.68),
@@ -87,16 +97,20 @@ store_door_frame = union([
   T(0.15, 0.28, 0.10, 2.30, 2.45, 0.70)
 ]) | mat("metal_dark", color=C_metal_dark, roughness=0.45, metallic=0.6)
 
-store_door_metal = union([
+store_door_metal_l = union([
   T(0.045, 2.15, 0.09, 3.20, 1.52, 0.69),
-  T(0.055, 1.00, 0.08, 2.66, 1.28, 0.73),
+  T(0.055, 1.00, 0.08, 2.66, 1.28, 0.73)
+]) | mat("metal", color=C_metal, roughness=0.32, metallic=0.75)
+
+store_door_metal_r = union([
   T(0.055, 1.00, 0.08, 3.75, 1.28, 0.73)
 ]) | mat("metal", color=C_metal, roughness=0.32, metallic=0.75)
 
-store_door_decals = union([
-  T(0.90, 0.20, 0.012, 2.70, 0.67, 0.705),
-  T(0.90, 0.20, 0.012, 3.70, 0.67, 0.705)
-]) | mat("teal", color=C_teal, roughness=0.55)
+store_door_decal_l = T(0.90, 0.20, 0.012, 2.70, 0.67, 0.705)
+  | mat("teal", color=C_teal, roughness=0.55)
+
+store_door_decal_r = T(0.90, 0.20, 0.012, 3.70, 0.67, 0.705)
+  | mat("teal", color=C_teal, roughness=0.55)
 
 store_door_led = T(0.045, 0.045, 0.02, 2.36, 2.49, 0.77)
   | mat("orange_glow", color=C_orange_light, emissive=(1.0, 0.42, 0.12), emissive_strength=2.0, roughness=0.4)
@@ -207,7 +221,8 @@ store_camera_led = T(0.05, 0.05, 0.05, 3.93, 2.77, 2.12)
   | mat("orange_glow", color=C_orange_light, emissive=(1.0, 0.42, 0.12), emissive_strength=2.0, roughness=0.4)
 
 # --- roof plant -------------------------------------------------------------
-store_roof_slab = T(10.72, 0.14, 7.42, -0.80, 4.34, -3.00)
+# keep the roof slab 2 cm clear of the sign body side face (x = 4.56)
+store_roof_slab = T(10.68, 0.14, 7.42, -0.80, 4.34, -3.00)
   | mat("roof", color=C_roof_dark, roughness=0.8)
 
 store_roof_parapet = union([
@@ -255,7 +270,7 @@ store_floodlight = union([
 
 # --- groups -----------------------------------------------------------------
 group("store/shell", ["store_foundation", "store_floor", "store_walls_main", "store_walls_cream", "store_sill", "store_wainscot"])
-group("store/glazing", ["store_glass", "store_window_frames", "store_door_frame", "store_door_metal", "store_door_decals", "store_door_led", "store_mat_frame", "store_mat_inlay", "store_mat_text"])
+group("store/glazing", ["store_glass", "store_window_frames", "store_door_frame", "store_door_metal_l", "store_door_metal_r", "store_door_decal_l", "store_door_decal_r", "store_door_glass_l", "store_door_glass_r", "store_door_led", "store_mat_frame", "store_mat_inlay", "store_mat_text"])
 group("store/canopy", ["store_canopy", "store_canopy_soffit", "store_canopy_lights"])
 group("store/signage", ["store_sign_body", "store_sign_front", "store_sign_side", "store_sign_border", "store_sign_hoshi", "store_sign_24h", "store_sign_open", "store_sign_star", "store_sign_side_hoshi", "store_sign_side_small", "store_sign_side_star", "store_atm_text"])
 group("store/roof", ["store_roof_slab", "store_roof_parapet", "store_roof_ac_body", "store_roof_ac_fans", "store_roof_pipes", "store_side_awning", "store_side_awning_soffit", "store_floodlight"])

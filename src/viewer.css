@@ -278,8 +278,228 @@ body {
   box-shadow: inset 0 0 0 1px rgba(242, 182, 109, 0.22);
 }
 .tool b { font-weight: 600; letter-spacing: 0.06em; }
+.sound-slash { display: none; }
+#btnSound[aria-pressed="false"] .sound-wave { display: none; }
+#btnSound[aria-pressed="false"] .sound-slash { display: block; }
 .tool--icon { padding: 8px 11px; }
 .tool:active, .view-btn:active { transform: scale(0.965); }
+#btnWalk:disabled { opacity: 0.32; pointer-events: none; }
+#btnWalk svg circle { fill: currentColor; stroke: none; }
+
+/* First-person walk mode: calm HUD, reticle and an on-screen touch stick. */
+.walk-hud {
+  position: fixed;
+  top: clamp(18px, 3.4vh, 34px);
+  left: 50%;
+  z-index: 11;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 10px 22px 12px;
+  text-align: center;
+  color: var(--paper);
+  background: rgba(7, 12, 20, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.32);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.5s cubic-bezier(0.16, 0.84, 0.24, 1);
+}
+body.walk-mode .walk-hud { opacity: 1; transform: translate(-50%, 0); }
+.walk-hud p { margin: 0; }
+.walk-hud__kicker {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.3em;
+  color: var(--amber);
+}
+.walk-hud__title {
+  margin-top: 3px !important;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  line-height: 1.3;
+}
+.walk-hud__help,
+.walk-hud__touch {
+  margin-top: 5px !important;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  line-height: 1.9;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.walk-hud__help > span,
+.walk-hud__touch > span { margin: 0 0.45em; opacity: 0.45; }
+.walk-hud__touch { display: none; }
+body.has-touch .walk-hud__help { display: none; }
+body.has-touch .walk-hud__touch { display: block; }
+.walk-hud kbd {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 1px 5px 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--paper);
+}
+
+.walk-reticle {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 9;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 242, 220, 0.55);
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.walk-reticle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px;
+  border-radius: 50%;
+  background: #fff3de;
+  box-shadow: 0 0 6px rgba(255, 220, 160, 0.9);
+}
+body.walk-mode .walk-reticle { opacity: 1; }
+
+.walk-stick {
+  position: fixed;
+  left: calc(clamp(18px, 4vw, 36px) + env(safe-area-inset-left, 0px));
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 11;
+  display: none;
+  width: 118px;
+  height: 118px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+body.walk-mode.has-touch .walk-stick { display: block; }
+.walk-stick__label {
+  position: absolute;
+  left: 50%;
+  top: -19px;
+  transform: translateX(-50%);
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  line-height: 1.4;
+  letter-spacing: 0.26em;
+  white-space: nowrap;
+  color: rgba(255, 243, 224, 0.72);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+.walk-stick__ring {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 243, 224, 0.22);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.07), rgba(7, 12, 20, 0.26) 64%);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.32), inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.walk-stick__marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: rgba(255, 243, 224, 0.42);
+  pointer-events: none;
+}
+.walk-stick__nub {
+  display: block;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 225, 185, 0.45);
+  background: radial-gradient(circle at 42% 34%, rgba(255, 238, 210, 0.62), rgba(214, 160, 96, 0.34) 60%, rgba(96, 68, 38, 0.32));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+  will-change: transform;
+}
+.walk-stick.is-active .walk-stick__ring {
+  border-color: rgba(242, 182, 109, 0.55);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.32), inset 0 0 0 1px rgba(0, 0, 0, 0.2),
+    0 0 0 4px rgba(242, 182, 109, 0.07);
+}
+.walk-stick.is-active .walk-stick__nub {
+  border-color: rgba(255, 225, 185, 0.78);
+  background: radial-gradient(circle at 42% 34%, rgba(255, 244, 222, 0.72), rgba(226, 170, 102, 0.42) 60%, rgba(96, 68, 38, 0.35));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 18px rgba(242, 182, 109, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+/* Shown only while the browser keeps the AudioContext suspended: one gesture
+   anywhere resumes the rain. Disappears as soon as the context is running. */
+.sound-wake {
+  position: fixed;
+  left: 50%;
+  bottom: calc(clamp(16px, 3vh, 28px) + 76px + env(safe-area-inset-bottom, 0px));
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 20px 10px 16px;
+  border: 1px solid rgba(242, 182, 109, 0.42);
+  border-radius: 999px;
+  background: rgba(9, 15, 24, 0.86);
+  color: #f2d5aa;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55), 0 0 28px rgba(242, 182, 109, 0.14);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  pointer-events: none;
+  transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.16, 0.84, 0.24, 1),
+    border-color 0.2s ease, background 0.2s ease;
+}
+.sound-wake[hidden] { display: none; }
+body.is-ready .sound-wake { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.sound-wake:hover { border-color: rgba(242, 182, 109, 0.8); background: rgba(15, 23, 34, 0.95); }
+.sound-wake:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.sound-wake__pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 4px rgba(242, 182, 109, 0.16);
+  animation: sound-wake-pulse 2.4s ease-out infinite;
+}
+@keyframes sound-wake-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(242, 182, 109, 0.5); }
+  70%, 100% { box-shadow: 0 0 0 10px rgba(242, 182, 109, 0); }
+}
 
 .view-btn:focus-visible,
 .tool:focus-visible {
@@ -347,6 +567,22 @@ body.is-ready .specs,
 body.is-ready .hint,
 body.is-ready .credit { opacity: 1; transform: translateY(0); }
 body.is-ready .dock { opacity: 1; transform: translate(-50%, 0); }
+
+/* First-person mode trims the chrome down to what is useful on foot. */
+body.walk-mode .brand,
+body.walk-mode .specs,
+body.walk-mode .hint,
+body.walk-mode .credit {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 0.28s;
+  transition-delay: 0s;
+}
+body.walk-mode .dock__views,
+body.walk-mode #btnAuto,
+body.walk-mode #btnReplay,
+body.walk-mode .dock__rule { display: none; }
+body.walk-mode .dock { gap: 2px; }
 
 /* hide all chrome for clean captures */
 body.ui-off [data-ui] { display: none !important; }
@@ -497,8 +733,26 @@ body.ui-off [data-ui] { display: none !important; }
   .dock__views .view-btn { flex: 1; }
   .dock__rule { display: none; }
   .tool span { display: none; }
+  /* Inside the shop the view buttons are gone, so the walk toggle has room
+     for its label again and the HUD's "离开" instruction has a target. */
+  body.walk-mode #btnWalk span { display: inline; }
   .tool { padding: 9px 11px; }
   .tool--icon { padding: 9px 11px; }
+  .walk-hud { top: 14px; padding: 8px 14px 9px; border-radius: 14px; }
+  .walk-hud__kicker { font-size: 8px; letter-spacing: 0.24em; }
+  .walk-hud__title { font-size: 16px; }
+  .walk-hud__help { font-size: 9.5px; letter-spacing: 0.02em; white-space: normal; }
+  .walk-stick {
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    width: 110px;
+    height: 110px;
+  }
+  .sound-wake {
+    bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+    padding: 9px 16px 9px 14px;
+    font-size: 11.5px;
+  }
 }
 
 @media (max-height: 540px) {

@@ -153,12 +153,10 @@ int_fridge_handles = union([
 ]) | mat("metal", color=C_metal, roughness=0.32, metallic=0.75)
 
 # --- central double-sided gondola -------------------------------------------
-int_gondola_base = union([
-  T(5.30, 0.20, 0.90, -1.70, 0.55, -2.77),
-  T(0.10, 1.38, 0.86, -4.32, 1.23, -2.77),
-  T(0.10, 1.38, 0.86, 0.92, 1.23, -2.77),
-  T(5.05, 0.24, 0.08, -1.70, 2.02, -2.40)
-]) | mat("teal_dark", color=C_teal_dark, roughness=0.5)
+# the two end panels and the top cap live in int_gondola_teal — they used to be
+# repeated here with a different material, which caused z-fighting on 6 faces
+int_gondola_base = T(5.30, 0.20, 0.90, -1.70, 0.55, -2.77)
+  | mat("teal_dark", color=C_teal_dark, roughness=0.5)
 
 int_gondola_teal = union([
   T(0.10, 1.38, 0.86, -4.32, 1.23, -2.77),
@@ -191,10 +189,10 @@ int_gondola_marker_text = text3d("SNACKS  FOOD", height=0.16, depth=0.02)
   | mat("sign_cream", color=C_sign_cream, roughness=0.6, emissive=(0.25, 0.23, 0.17), emissive_strength=0.3)
 
 # --- left wall shelving ------------------------------------------------------
-int_wall_shelf = union([
-  T(0.48, 1.68, 2.30, -5.52, 1.28, -3.55),
-  T(0.54, 0.24, 2.34, -5.52, 2.14, -3.55)
-]) | mat("store_cream", color=C_cream, roughness=0.74)
+# the top cap is a separate teal part (int_wall_shelf_top); it must not be
+# repeated here as store_cream or the two boxes z-fight
+int_wall_shelf = T(0.48, 1.68, 2.30, -5.52, 1.28, -3.55)
+  | mat("store_cream", color=C_cream, roughness=0.74)
 
 int_wall_shelf_top = T(0.54, 0.24, 2.34, -5.52, 2.14, -3.55)
   | mat("teal", color=C_teal, roughness=0.55)
@@ -367,10 +365,12 @@ int_poster_right_text = text3d("OPEN", height=0.20, depth=0.02)
   | rot(90, 0, -90) | move(4.210, 4.75, 1.85)
   | mat("sign_ink", color=C_teal_dark, roughness=0.5)
 
-int_clock = cyl(0.325, 0.03, segs=24) | rot(90, 0, 0) | move(0.90, 6.405, 2.83)
+# the back face of the clock used to sit on the same plane as int_back_accent
+# (z = -6.39): bring the whole clock 2 cm into the room instead
+int_clock = cyl(0.325, 0.03, segs=24) | rot(90, 0, 0) | move(0.90, 6.385, 2.83)
   | mat("sign_face", color=C_sign_face, roughness=0.5, emissive=(0.45, 0.40, 0.27), emissive_strength=0.65)
 
-int_clock_hub = cyl(0.075, 0.035, segs=16) | rot(90, 0, 0) | move(0.90, 6.385, 2.83)
+int_clock_hub = cyl(0.075, 0.035, segs=16) | rot(90, 0, 0) | move(0.90, 6.365, 2.83)
   | mat("orange", color=C_orange, roughness=0.55)
 
 # --- hanging aisle signs -----------------------------------------------------
