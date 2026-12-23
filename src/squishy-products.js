@@ -4,6 +4,15 @@
    Every product is built from tiny Three.js primitives at runtime: outer
    crisp shell, soft core, and a few readable details (calyx, glaze, label).
    No external models or textures are used.
+
+   Surface design system: "Warm Confection × Macro Realism" (design system v1).
+   Silhouette and chibi proportions are unchanged; realism comes from surface
+   micro-structure in three layers, in order of importance —
+   roughness mottling > bump relief > colour noise.  Colour is carried by the
+   base colour (H ±4°, S +6–10%, L −3–6% against the old values so ACES keeps
+   the saturation), and the confectionery sweetness comes from a clearcoat
+   glaze rather than from the albedo.  Eleven procedural detail maps are shared
+   by all 24 products and by every clone on the shelves.
    ========================================================================== */
 
 import * as THREE from 'three';
@@ -104,21 +113,87 @@ const G = {
   torus: new THREE.TorusGeometry(1, 1, 5, 20),
   rounded: new RoundedBoxGeometry(1, 1, 1, 3, 0.16),
   plane: new THREE.PlaneGeometry(1, 1),
+  // Higher-resolution variants added for the macro-detail pass. The original
+  // entries above are left untouched so nothing that already referenced them
+  // changes shape.
+  sphereHi: new THREE.SphereGeometry(1, 20, 14),
+  sphereMid: new THREE.SphereGeometry(1, 12, 8),
+  rounded4: new RoundedBoxGeometry(1, 1, 1, 4, 0.16),
 };
 
+/* --------------------------------------------------------------------------
+   Material factory
+   One cache for every surface in the catalogue.  The key concatenates every
+   parameter in a fixed order (missing values become '-'), so asking twice for
+   the same look always returns the exact same instance — which matters because
+   the shop clones one template into ~120 shelf items and all of them share
+   geometry and materials.
+
+   `opt` understands:
+     rough / metal / side / opacity / transparent / emissive / envMapIntensity
+     map / bumpMap / bumpScale / roughnessMap      (Texture objects)
+     clearcoat / clearcoatRoughness / sheen / sheenColor / sheenRoughness
+   A material becomes MeshPhysicalMaterial only when a clearcoat or sheen term
+   is requested; everything else stays a cheaper MeshStandardMaterial.
+   -------------------------------------------------------------------------- */
+
 const matCache = new Map();
+
+function texKey(t) {
+  if (!t) return '-';
+  return typeof t === 'string' ? t : t.uuid;
+}
+
 function paint(hex, opt = {}) {
-  const key = `${hex}|${opt.rough ?? 0.6}|${opt.metal ?? 0}|${opt.side ?? 0}|${opt.opacity ?? 1}`;
+  const key = [
+    hex,
+    opt.rough ?? 0.6,
+    opt.metal ?? 0,
+    opt.side ?? 0,
+    opt.opacity ?? 1,
+    opt.transparent ? 1 : 0,
+    texKey(opt.map),
+    texKey(opt.bumpMap),
+    opt.bumpScale ?? '-',
+    texKey(opt.roughnessMap),
+    opt.clearcoat ?? '-',
+    opt.clearcoatRoughness ?? '-',
+    opt.sheen ?? '-',
+    opt.sheenColor ?? '-',
+    opt.sheenRoughness ?? '-',
+    opt.envMapIntensity ?? '-',
+    opt.emissive ?? '-',
+  ].join('|');
   let m = matCache.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({
+    const params = {
       color: hex,
       roughness: opt.rough ?? 0.6,
       metalness: opt.metal ?? 0,
-      transparent: opt.opacity != null && opt.opacity < 1,
+      transparent: !!opt.transparent || (opt.opacity != null && opt.opacity < 1),
       opacity: opt.opacity ?? 1,
       side: opt.side === 2 ? THREE.DoubleSide : THREE.FrontSide,
-    });
+    };
+    if (opt.map) params.map = opt.map;
+    if (opt.bumpMap) {
+      params.bumpMap = opt.bumpMap;
+      params.bumpScale = opt.bumpScale ?? 0.3;
+    }
+    if (opt.roughnessMap) params.roughnessMap = opt.roughnessMap;
+    if (opt.envMapIntensity != null) params.envMapIntensity = opt.envMapIntensity;
+    if (opt.emissive != null) params.emissive = new THREE.Color(opt.emissive);
+    if (opt.clearcoat != null || opt.sheen != null) {
+      params.clearcoat = opt.clearcoat ?? 0;
+      params.clearcoatRoughness = opt.clearcoatRoughness ?? 0.1;
+      if (opt.sheen != null) {
+        params.sheen = opt.sheen;
+        params.sheenColor = new THREE.Color(opt.sheenColor ?? '#ffffff');
+        params.sheenRoughness = opt.sheenRoughness ?? 0.88;
+      }
+      m = new THREE.MeshPhysicalMaterial(params);
+    } else {
+      m = new THREE.MeshStandardMaterial(params);
+    }
     matCache.set(key, m);
   }
   return m;
@@ -155,6 +230,530 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 /* --------------------------------------------------------------------------
+   Shared detail textures — "Warm Confection × Macro Realism"
+
+   Eleven patterns, thirteen Texture views, nothing larger than 512².  Each
+   pattern is painted once into a canvas and then wrapped in one Texture (value
+   maps) or two (crumb / veins are read as both sRGB colour and as linear
+   bump+roughness, so the same pixels are never painted twice).  Every pattern
+   tiles seamlessly: blobs are stamped at 9 offsets (0 / ±size) and the
+   amplitude is windowed so the sphere poles stay quiet — the poles are where
+   UVs pinch, and high-frequency noise there turns into streaks.
+
+   Value maps (bump + roughness) are authored light with darker pits; their
+   measured means are pore 0.85, fuzz 0.89, drops 0.86, crumb 0.92, brushed
+   0.79, veins 0.93 (kernel 0.65 is bump-only and carries the deeper corn
+   relief).  The roughness maps therefore land inside 0.8–0.95 of the
+   requested roughness while still carrying real contrast.
+   Colour maps stay inside 0.88–1.00 luminance (measured minima: citrus 0.95,
+   peach 0.90, berry 0.93, stripe 0.91, crumb 0.90, veins 0.91): the colour of
+   a squishy is carried by the base colour, the texture only adds the
+   mottling that keeps a surface from looking injection-moulded.
+   -------------------------------------------------------------------------- */
+
+const DETAIL_SIZE = {
+  pore: 256, fuzz: 256, drops: 256, crumb: 256, brushed: 256, veins: 256,
+  citrus: 512, peach: 512, berry: 512, stripe: 512, kernel: 256,
+};
+
+const detailCanvases = new Map();
+const detailViews = new Map();
+
+function texRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/* Stamp a drawing routine at the 8 wrap offsets plus the original. */
+function tile9(ctx, w, h, fn) {
+  for (let oy = -1; oy <= 1; oy++) {
+    for (let ox = -1; ox <= 1; ox++) {
+      ctx.save();
+      ctx.translate(ox * w, oy * h);
+      fn(ctx);
+      ctx.restore();
+    }
+  }
+}
+
+/* Radial blob. The outer stop fades the SAME hue to alpha 0 — canvas
+   gradients interpolate non-premultiplied, so fading to `rgba(0,0,0,0)`
+   would dim the hue at mid radius and paint a grey ring around every blob
+   (which is what pushed the colour maps under their 0.88 luminance floor). */
+function softDot(ctx, x, y, r, inner) {
+  const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/.exec(inner);
+  const fade = m ? `rgba(${m[1]},${m[2]},${m[3]},0)` : inner;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, inner);
+  g.addColorStop(1, fade);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+}
+
+/* 0 at the poles, 1 across the equator band — also periodic in v. */
+function poleAmp(y, h) {
+  return 0.10 + 0.90 * Math.pow(Math.max(0, Math.sin(Math.PI * y / h)), 1.1);
+}
+
+const DETAIL_DRAW = {
+  /* citrus oil glands / skin pores / sugar grains — bump + roughness */
+  pore(ctx, S) {
+    ctx.fillStyle = '#e6e6e6';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0x51a1);
+    const clouds = [];
+    for (let i = 0; i < 14; i++) {
+      clouds.push({
+        x: rnd() * S, y: rnd() * S, r: S * (0.16 + rnd() * 0.22),
+        up: rnd() > 0.45, a: 0.05 + rnd() * 0.05,
+      });
+    }
+    const pits = [];
+    for (let i = 0; i < 320; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      const amp = poleAmp(y, S);
+      pits.push({ x, y, r: 2 + rnd() * 4.4, a: (0.14 + rnd() * 0.22) * amp, amp });
+    }
+    tile9(ctx, S, S, (c) => {
+      for (const b of clouds) {
+        softDot(c, b.x, b.y, b.r, b.up ? `rgba(255,255,255,${b.a})` : `rgba(110,110,110,${b.a})`);
+      }
+      for (const p of pits) {
+        const r = p.r * (0.55 + p.amp * 0.55);
+        softDot(c, p.x, p.y, r, `rgba(96,96,96,${p.a})`);
+        softDot(c, p.x - r * 0.2, p.y - r * 0.2, r * 0.4, `rgba(255,255,255,${p.a * 0.85})`);
+      }
+    });
+  },
+
+  /* peach fuzz / onion paper / mochi starch — fine, very low amplitude */
+  fuzz(ctx, S) {
+    ctx.fillStyle = '#e8e8e8';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0x7a3b);
+    const fibres = [];
+    for (let i = 0; i < 780; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      fibres.push({
+        x, y, len: 2 + rnd() * 7, ang: rnd() * TAU,
+        up: rnd() > 0.4, a: (0.05 + rnd() * 0.16) * poleAmp(y, S),
+      });
+    }
+    const dust = [];
+    for (let i = 0; i < 240; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      dust.push({ x, y, r: 1 + rnd() * 2.2, a: (0.08 + rnd() * 0.14) * poleAmp(y, S) });
+    }
+    tile9(ctx, S, S, (c) => {
+      c.lineWidth = 1;
+      for (const f of fibres) {
+        c.strokeStyle = f.up ? `rgba(255,255,255,${f.a})` : `rgba(122,122,122,${f.a})`;
+        c.beginPath();
+        c.moveTo(f.x, f.y);
+        c.lineTo(f.x + Math.cos(f.ang) * f.len, f.y + Math.sin(f.ang) * f.len);
+        c.stroke();
+      }
+      for (const d of dust) softDot(c, d.x, d.y, d.r, `rgba(255,255,255,${d.a})`);
+    });
+  },
+
+  /* condensation beads — bright = convex = rougher edge.
+     Authored around 0.86 mean so a bottle's authored roughness survives the
+     multiply (0.32 × 0.86 ≈ 0.28) instead of collapsing to a mirror. */
+  drops(ctx, S) {
+    ctx.fillStyle = '#e6e6e6';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0xd309);
+    const clouds = [];
+    for (let i = 0; i < 10; i++) {
+      clouds.push({
+        x: rnd() * S, y: rnd() * S, r: S * (0.18 + rnd() * 0.2),
+        up: rnd() > 0.5, a: 0.03 + rnd() * 0.04,
+      });
+    }
+    const beads = [];
+    for (let i = 0; i < 34; i++) {
+      beads.push({ x: rnd() * S, y: rnd() * S, r: 5 + rnd() * 10, a: 0.72 + rnd() * 0.26 });
+    }
+    for (let i = 0; i < 120; i++) {
+      beads.push({ x: rnd() * S, y: rnd() * S, r: 1 + rnd() * 2.6, a: 0.5 + rnd() * 0.4 });
+    }
+    tile9(ctx, S, S, (c) => {
+      for (const b of clouds) {
+        softDot(c, b.x, b.y, b.r, b.up ? `rgba(250,250,250,${b.a})` : `rgba(158,158,158,${b.a})`);
+      }
+      for (const d of beads) {
+        softDot(c, d.x, d.y + d.r * 0.16, d.r * 1.1, `rgba(158,158,158,${0.1 * d.a})`);
+        const g = c.createRadialGradient(d.x - d.r * 0.24, d.y - d.r * 0.3, 0, d.x, d.y, d.r);
+        g.addColorStop(0, `rgba(252,252,252,${d.a})`);
+        g.addColorStop(0.6, `rgba(238,238,238,${d.a * 0.8})`);
+        g.addColorStop(1, `rgba(230,230,230,0)`);
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(d.x, d.y, d.r, 0, TAU);
+        c.fill();
+      }
+    });
+  },
+
+  /* bread crumb / tart flakes / caramel spots — colour, bump and roughness.
+     Authored near-white with a fine grain: at 0.88–1.00 luminance it reads as
+     a colour map, and the grain's short wavelength gives the bump map its
+     slope even though the total range is small. */
+  crumb(ctx, S) {
+    ctx.fillStyle = '#f4efe4';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0xc0b1);
+    const lumps = [];
+    for (let i = 0; i < 44; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      lumps.push({
+        x, y, r: 6 + rnd() * 22, dark: rnd() > 0.42,
+        a: (0.035 + rnd() * 0.045) * poleAmp(y, S),
+      });
+    }
+    const grains = [];
+    for (let i = 0; i < 620; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      grains.push({
+        x, y, r: 0.8 + rnd() * 2, dark: rnd() > 0.38,
+        a: (0.06 + rnd() * 0.11) * poleAmp(y, S),
+      });
+    }
+    tile9(ctx, S, S, (c) => {
+      for (const l of lumps) {
+        softDot(c, l.x, l.y, l.r, l.dark ? `rgba(212,199,178,${l.a})` : `rgba(255,252,244,${l.a})`);
+      }
+      for (const g of grains) {
+        softDot(c, g.x, g.y, g.r, g.dark ? `rgba(198,184,162,${g.a})` : `rgba(255,253,246,${g.a})`);
+      }
+    });
+  },
+
+  /* can brushing / glaze flow marks — vertical, seamless in v */
+  brushed(ctx, S) {
+    ctx.fillStyle = '#e2e2e2';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0xb205);
+    const bands = [];
+    for (let i = 0; i < 26; i++) {
+      bands.push({
+        x: rnd() * S, w: 6 + rnd() * 30,
+        up: rnd() > 0.5, a: 0.03 + rnd() * 0.06,
+      });
+    }
+    const lines = [];
+    for (let i = 0; i < 260; i++) {
+      lines.push({
+        x: rnd() * S, w: 0.6 + rnd() * 2.4,
+        up: rnd() > 0.46, a: 0.05 + rnd() * 0.16,
+      });
+    }
+    tile9(ctx, S, S, (c) => {
+      for (const b of bands) {
+        const g = c.createLinearGradient(b.x - b.w, 0, b.x + b.w, 0);
+        const col = b.up ? '255,255,255' : '120,120,120';
+        g.addColorStop(0, `rgba(${col},0)`);
+        g.addColorStop(0.5, `rgba(${col},${b.a})`);
+        g.addColorStop(1, `rgba(${col},0)`);
+        c.fillStyle = g;
+        c.fillRect(b.x - b.w, 0, b.w * 2, S);
+      }
+      for (const l of lines) {
+        c.fillStyle = l.up ? `rgba(255,255,255,${l.a})` : `rgba(118,118,118,${l.a})`;
+        c.fillRect(l.x, 0, l.w, S);
+      }
+    });
+  },
+
+  /* butter-lettuce veins — colour (pale ribs), bump (raised), roughness */
+  veins(ctx, S) {
+    ctx.fillStyle = '#f5f5f5';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0x5e1a);
+    const stems = [];
+    for (let i = 0; i < 7; i++) {
+      stems.push({
+        x: rnd() * S, drift: (rnd() - 0.5) * S * 0.55, w: 2.4 + rnd() * 2.6,
+        ph: rnd() * TAU, wob: 0.1 + rnd() * 0.16, a: 0.55 + rnd() * 0.35,
+        twigs: 5,
+      });
+    }
+    tile9(ctx, S, S, (c) => {
+      c.lineCap = 'round';
+      for (const s of stems) {
+        c.beginPath();
+        for (let k = 0; k <= 24; k++) {
+          const t = k / 24;
+          const y = t * S;
+          const x = s.x + s.drift * t + Math.sin(t * Math.PI * 3 + s.ph) * S * s.wob * 0.5;
+          if (k === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.lineWidth = s.w * 1.6;
+        c.strokeStyle = `rgba(190,190,190,${s.a * 0.11})`;
+        c.stroke();
+        c.lineWidth = s.w;
+        c.strokeStyle = `rgba(250,250,250,${s.a})`;
+        c.stroke();
+        for (let j = 0; j < s.twigs; j++) {
+          const t = 0.12 + j * 0.17 + rnd() * 0.06;
+          const y = t * S;
+          const x = s.x + s.drift * t + Math.sin(t * Math.PI * 3 + s.ph) * S * s.wob * 0.5;
+          const dir = j % 2 ? 1 : -1;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.quadraticCurveTo(x + dir * S * 0.1, y - S * 0.05, x + dir * S * 0.19, y - S * 0.12);
+          c.lineWidth = s.w * 0.5;
+          c.strokeStyle = `rgba(250,250,250,${s.a * 0.8})`;
+          c.stroke();
+        }
+      }
+    });
+  },
+
+  /* citrus peel — 512, colour only (mandarin / lemon share it, tinted) */
+  citrus(ctx, S) {
+    ctx.fillStyle = '#fbf7ef';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0xc17b);
+    const clouds = [];
+    for (let i = 0; i < 22; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      clouds.push({
+        x, y, r: S * (0.08 + rnd() * 0.16), dark: rnd() > 0.4,
+        a: (0.03 + rnd() * 0.045) * poleAmp(y, S),
+      });
+    }
+    const dimples = [];
+    for (let i = 0; i < 460; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      dimples.push({
+        x, y, r: 1.6 + rnd() * 3.4, dark: rnd() > 0.3,
+        a: (0.03 + rnd() * 0.075) * poleAmp(y, S),
+      });
+    }
+    tile9(ctx, S, S, (c) => {
+      for (const b of clouds) {
+        softDot(c, b.x, b.y, b.r, b.dark ? `rgba(232,222,204,${b.a})` : `rgba(255,253,247,${b.a})`);
+      }
+      for (const d of dimples) {
+        softDot(c, d.x, d.y, d.r, d.dark ? `rgba(228,216,196,${d.a})` : `rgba(255,254,250,${d.a})`);
+      }
+    });
+  },
+
+  /* peach blush + suture shadow — 512, colour */
+  peach(ctx, S) {
+    ctx.fillStyle = '#faf3ec';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0x9eac);
+    const blush = [];
+    for (let i = 0; i < 5; i++) {
+      blush.push({ x: rnd() * S, y: rnd() * S, r: S * (0.14 + rnd() * 0.14), a: 0.15 + rnd() * 0.13 });
+    }
+    const flecks = [];
+    for (let i = 0; i < 380; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      flecks.push({
+        x, y, r: 1.2 + rnd() * 2.6, dark: rnd() > 0.5,
+        a: (0.02 + rnd() * 0.05) * poleAmp(y, S),
+      });
+    }
+    tile9(ctx, S, S, (c) => {
+      for (const b of blush) softDot(c, b.x, b.y, b.r, `rgba(250,224,212,${b.a})`);
+      for (const f of flecks) {
+        softDot(c, f.x, f.y, f.r, f.dark ? `rgba(234,212,202,${f.a})` : `rgba(255,250,244,${f.a})`);
+      }
+    });
+    // one soft suture running pole to pole (wraps in v, so it stays seamless)
+    tile9(ctx, S, S, (c) => {
+      c.beginPath();
+      for (let k = 0; k <= 32; k++) {
+        const t = k / 32;
+        const y = t * S;
+        const x = S * 0.56 + Math.sin(t * Math.PI * 1.2) * S * 0.06;
+        if (k === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.lineCap = 'round';
+      c.lineWidth = S * 0.075;
+      c.strokeStyle = 'rgba(244,224,214,0.34)';
+      c.stroke();
+      c.lineWidth = S * 0.028;
+      c.strokeStyle = 'rgba(238,212,202,0.26)';
+      c.stroke();
+    });
+  },
+
+  /* strawberry / tomato — 512, colour: blush, seed pits, yellow shoulder */
+  berry(ctx, S) {
+    ctx.fillStyle = '#f9f4ec';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0xb377);
+    const blush = [];
+    for (let i = 0; i < 4; i++) {
+      blush.push({ x: rnd() * S, y: rnd() * S, r: S * (0.14 + rnd() * 0.14), a: 0.16 + rnd() * 0.13 });
+    }
+    const pits = [];
+    for (let i = 0; i < 190; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      pits.push({ x, y, r: 1.6 + rnd() * 2.6, a: (0.06 + rnd() * 0.1) * poleAmp(y, S) });
+    }
+    const glints = [];
+    for (let i = 0; i < 22; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      glints.push({ x, y, r: 6 + rnd() * 16, a: (0.1 + rnd() * 0.14) * poleAmp(y, S) });
+    }
+    tile9(ctx, S, S, (c) => {
+      for (const b of blush) softDot(c, b.x, b.y, b.r, `rgba(250,224,212,${b.a})`);
+      for (const g of glints) softDot(c, g.x, g.y, g.r, `rgba(255,253,247,${g.a})`);
+      for (const p of pits) {
+        softDot(c, p.x, p.y, p.r * 1.5, `rgba(232,214,198,${p.a})`);
+        softDot(c, p.x, p.y, p.r * 0.7, `rgba(252,242,228,${p.a * 0.9})`);
+      }
+    });
+    // shoulder: soft yellow-green under the calyx (top of the UV sphere/lathe)
+    const g2 = ctx.createLinearGradient(0, 0, 0, S * 0.42);
+    g2.addColorStop(0, 'rgba(238,246,216,0.5)');
+    g2.addColorStop(1, 'rgba(238,246,216,0)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, S, S * 0.42);
+  },
+
+  /* green-apple russet streaks / cucumber wart bands / onion paper layers */
+  stripe(ctx, S) {
+    ctx.fillStyle = '#faf7ef';
+    ctx.fillRect(0, 0, S, S);
+    const rnd = texRng(0x57b1);
+    const bands = [];
+    for (let i = 0; i < 40; i++) {
+      bands.push({
+        x: rnd() * S, w: S * (0.012 + rnd() * 0.06),
+        warm: rnd() > 0.5, a: 0.06 + rnd() * 0.13,
+        wob: S * (0.004 + rnd() * 0.016), ph: rnd() * TAU,
+      });
+    }
+    const warts = [];
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      warts.push({ x, y, r: 2 + rnd() * 5, a: (0.07 + rnd() * 0.1) * poleAmp(y, S) });
+    }
+    const layers = [];
+    for (let i = 0; i < 9; i++) {
+      layers.push({ y: rnd() * S, h: S * (0.01 + rnd() * 0.03), a: 0.04 + rnd() * 0.05 });
+    }
+    tile9(ctx, S, S, (c) => {
+      for (const l of layers) {
+        const g = c.createLinearGradient(0, l.y - l.h, 0, l.y + l.h);
+        g.addColorStop(0, 'rgba(240,232,214,0)');
+        g.addColorStop(0.5, `rgba(240,232,214,${l.a})`);
+        g.addColorStop(1, 'rgba(240,232,214,0)');
+        c.fillStyle = g;
+        c.fillRect(0, l.y - l.h, S, l.h * 2);
+      }
+      c.lineCap = 'round';
+      for (const b of bands) {
+        c.beginPath();
+        for (let k = 0; k <= 20; k++) {
+          const t = k / 20;
+          const y = t * S;
+          const x = b.x + Math.sin(t * Math.PI * 2 + b.ph) * b.wob;
+          if (k === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.lineWidth = b.w;
+        c.strokeStyle = b.warm ? `rgba(238,228,198,${b.a})` : `rgba(228,238,208,${b.a})`;
+        c.stroke();
+      }
+      for (const w of warts) {
+        softDot(c, w.x, w.y, w.r * 1.6, `rgba(222,232,200,${w.a})`);
+        softDot(c, w.x, w.y, w.r * 0.8, `rgba(250,252,236,${w.a * 0.8})`);
+      }
+    });
+  },
+
+  /* corn kernels — same 10×12 grid and repeat(2,1) as cornTexture() so the
+     relief lands exactly on the painted kernels */
+  kernel(ctx, S) {
+    ctx.fillStyle = '#787878';
+    ctx.fillRect(0, 0, S, S);
+    const cols = 10;
+    const rows = 12;
+    const cw = S / cols;
+    const ch = S / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = (c + (r % 2) * 0.5) * cw;
+        const y = r * ch;
+        for (let k = -1; k <= 1; k++) {
+          const px = x + k * S;
+          const g = ctx.createRadialGradient(
+            px + cw * 0.42, y + ch * 0.38, 1,
+            px + cw * 0.5, y + ch * 0.5, cw * 0.72,
+          );
+          g.addColorStop(0, 'rgba(250,250,250,0.96)');
+          g.addColorStop(0.55, 'rgba(212,212,212,0.88)');
+          g.addColorStop(1, 'rgba(140,140,140,0)');
+          ctx.fillStyle = g;
+          roundRect(ctx, px + 2, y + 2, cw - 4, ch - 4, 7);
+          ctx.fill();
+        }
+      }
+    }
+  },
+};
+
+/* `srgb` picks the colour-space of the view: colour maps are sRGB, bump and
+   roughness maps must stay linear (NoColorSpace) or the roughness multiplier
+   is decoded twice. */
+function detailTex(name, srgb = false) {
+  const key = `${name}|${srgb ? 'srgb' : 'lin'}`;
+  const hit = detailViews.get(key);
+  if (hit) return hit;
+  const draw = DETAIL_DRAW[name];
+  if (!draw) throw new Error(`Unknown detail texture: ${name}`);
+  let canvas = detailCanvases.get(name);
+  if (!canvas) {
+    const size = DETAIL_SIZE[name] || 256;
+    canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, size, size);
+    draw(ctx, size);
+    detailCanvases.set(name, canvas);
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.name = `detail_${name}_${srgb ? 'srgb' : 'lin'}`;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  if (name === 'kernel') t.repeat.set(2, 1); // must match cornTexture()
+  t.needsUpdate = true;
+  detailViews.set(key, t);
+  return t;
+}
+
+/* --------------------------------------------------------------------------
    Tiny hand-made textures: drink wraps, bottle labels, corn kernels
    -------------------------------------------------------------------------- */
 
@@ -162,11 +761,11 @@ const canMats = new Map();
 function canMaterial(def) {
   if (canMats.has(def.id)) return canMats.get(def.id);
   const T = {
-    peachsoda: ['#f3a09a', '#ffe7d7', '#8e3d40', '#ffd2b6'],
-    seasalt: ['#7acdd4', '#effbf6', '#235c65', '#b3f0ea'],
+    peachsoda: ['#f09a94', '#ffe7d7', '#8e3d40', '#ffd2b6'],
+    seasalt: ['#6fc6ce', '#effbf6', '#235c65', '#b3f0ea'],
     matchamilk: ['#9bb985', '#f3efde', '#3f5932', '#c9e2aa'],
-    icedcoffee: ['#6e4a36', '#f0dcbd', '#3a2014', '#d9a26a'],
-    berrysoda: ['#e97699', '#fff0f3', '#852447', '#ffb6c7'],
+    icedcoffee: ['#6b4734', '#f0dcbd', '#3a2014', '#d9a26a'],
+    berrysoda: ['#e56f93', '#fff0f3', '#852447', '#ffb6c7'],
     lacto: ['#eff6f5', '#d5eaf2', '#2e6077', '#9fd3e4'],
   }[def.id] || ['#e8d3a9', '#fff4dd', '#4d3b20', '#f9bd7c'];
   const tex = canvasTex(512, 256, (ctx) => {
@@ -197,7 +796,21 @@ function canMaterial(def) {
     ctx.stroke();
     ctx.globalAlpha = 1;
   });
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.06 });
+  // G family — printed aluminium: warm lacquer, vertical brushing relief and
+  // condensation beads over the whole wrap. The dark coffee can leans on
+  // clearcoat instead of diffuse brightness.
+  const dark = def.id === 'icedcoffee';
+  const m = paint(T[0], {
+    map: tex,
+    rough: dark ? 0.30 : 0.32,
+    metal: dark ? 0.28 : 0.30,
+    clearcoat: dark ? 0.58 : 0.55,
+    clearcoatRoughness: dark ? 0.10 : 0.12,
+    bumpMap: detailTex('brushed'),
+    bumpScale: 0.0016 * BUMP_GAIN,
+    roughnessMap: detailTex('drops'),
+    envMapIntensity: dark ? 1.9 : 1.7,
+  });
   canMats.set(def.id, m);
   return m;
 }
@@ -227,12 +840,14 @@ function bottleLabelMaterial(def) {
     ctx.font = `600 11px ${SANS}`;
     ctx.fillText('CRISP LAB · 100ml', 128, 178);
   });
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 });
   bottleLabelMats.set(def.id, m);
   return m;
 }
 
+let cornTexCache = null;
 function cornTexture() {
+  if (cornTexCache) return cornTexCache;
   const tex = canvasTex(256, 256, (ctx) => {
     ctx.fillStyle = '#b88224';
     ctx.fillRect(0, 0, 256, 256);
@@ -254,7 +869,33 @@ function cornTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
+  cornTexCache = tex;
   return tex;
+}
+
+/* The two small printed labels on the sweets used to be painted per build.
+   Memoising them keeps the material cache key stable across template builds. */
+let creamCupLabelTex = null;
+function creamCupLabel() {
+  if (creamCupLabelTex) return creamCupLabelTex;
+  creamCupLabelTex = canvasTex(256, 128, (c) => {
+    c.fillStyle = '#fff3dc'; c.fillRect(0, 0, 256, 128);
+    c.strokeStyle = '#e0a4ab'; c.lineWidth = 8; c.strokeRect(4, 4, 248, 120);
+    c.fillStyle = '#b2525e'; c.textAlign = 'center'; c.font = `700 45px ${SERIF}`; c.fillText('草莓', 128, 60);
+    c.font = `700 17px ${SANS}`; c.fillText('BERRY CUP', 128, 100);
+  });
+  return creamCupLabelTex;
+}
+
+let creamBreadLabelTex = null;
+function creamBreadLabel() {
+  if (creamBreadLabelTex) return creamBreadLabelTex;
+  creamBreadLabelTex = canvasTex(160, 160, (c) => {
+    c.fillStyle = '#f9ead0'; c.beginPath(); c.arc(80, 80, 62, 0, TAU); c.fill();
+    c.strokeStyle = '#c78e4a'; c.lineWidth = 5; c.stroke();
+    c.fillStyle = '#a77038'; c.font = `700 42px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('奶', 80, 85);
+  });
+  return creamBreadLabelTex;
 }
 
 /* --------------------------------------------------------------------------
@@ -276,6 +917,97 @@ function leaf(parent, x, y, z, len, color, rotZ = 0, rotY = 0) {
 }
 
 /* --------------------------------------------------------------------------
+   Skin recipes — the crisp shell of each product, by material family.
+
+     A  waxy citrus peel      rough .44–.54  cc .28–.36  ccR .36–.44
+     B  glossy berry / nightshade  rough .30–.40  cc .45–.55  ccR .14–.22
+     C  stone-fruit fuzz      rough .50–.66  cc .08–.28  sheen .40–.70
+     D  leaf                  rough .66–.72  cc .12  sheen .32
+     E  baked                 rough .56–.82  cc 0–.14
+     F  sugar glaze / jelly   rough .14–.28  cc .85–1.0  ccR .05–.12
+     G  aluminium can (+ lid) rough .30–.36  metal .26–.34  cc .50–.60
+     H  bottle + condensation rough .10–.20  cc .85–1.0  ccR .04–.08
+
+   `bumpScale` is authored in millimetres, which is how the relief was
+   specified (0.0022 = a 2.2 mm pore).  three r170 multiplies bumpScale straight
+   onto the texel height and compares it against the *screen-space* UV step, so
+   a millimetre value is ~200× too small to register — a calibration render at
+   shelf distance (40 px) and held distance (100 px) showed 0.0022 is identical
+   to no bump at all.  Because the perturbation is a screen-space derivative,
+   the strength also falls as an item gets bigger on screen: 0.4 reads at 100 px
+   but is gone by 300 px, where 3–4 is needed.  BUMP_GAIN converts, so the
+   recipe table below still carries the specified millimetre numbers; 300 lands
+   the pores in the visible band at both the 40 px shelf and the 180 px
+   held-in-hand view.
+   -------------------------------------------------------------------------- */
+
+const BUMP_GAIN = 300;
+
+const SKIN = {
+  // A — waxy citrus peel
+  mandarin: { map: 'citrus', bump: 'pore', roughMap: 'pore', rough: 0.50, cc: 0.32, ccR: 0.40, bumpScale: 0.0030, env: 1.02 },
+  lemon: { map: 'citrus', bump: 'pore', roughMap: 'pore', rough: 0.44, cc: 0.30, ccR: 0.42, bumpScale: 0.0030, env: 1.05 },
+  greenapple: { map: 'stripe', bump: 'pore', roughMap: 'pore', rough: 0.48, cc: 0.36, ccR: 0.36, bumpScale: 0.0020, env: 1.02 },
+  // B — glossy berry / nightshade
+  strawberry: { map: 'berry', bump: 'pore', roughMap: 'pore', rough: 0.34, cc: 0.50, ccR: 0.20, bumpScale: 0.0016, env: 1.20 },
+  tomato: { map: 'berry', bump: 'pore', roughMap: 'pore', rough: 0.34, cc: 0.55, ccR: 0.16, bumpScale: 0.0014, env: 1.22 },
+  grapes: { map: 'berry', bump: 'pore', roughMap: 'pore', rough: 0.44, cc: 0.38, ccR: 0.28, bumpScale: 0.0014, env: 1.18 },
+  // C — stone fruit / paper skin / mochi
+  peach: { map: 'peach', bump: 'fuzz', roughMap: 'fuzz', rough: 0.64, cc: 0.08, ccR: 0.46, bumpScale: 0.0060, env: 0.90, sheen: 0.70, sheenColor: '#ffe6d8' },
+  onion: { map: 'stripe', bump: 'fuzz', roughMap: 'fuzz', rough: 0.50, cc: 0.28, ccR: 0.44, bumpScale: 0.0060, env: 0.90, sheen: 0.40, sheenColor: '#e8d6ee' },
+  daifuku: { bump: 'fuzz', roughMap: 'pore', rough: 0.62, cc: 0.10, ccR: 0.46, bumpScale: 0.0045, env: 0.88, sheen: 0.52, sheenColor: '#f4f8e2' },
+  // D — leaf
+  lettuce: { map: 'veins', bump: 'veins', roughMap: 'veins', rough: 0.70, cc: 0.12, ccR: 0.45, bumpScale: 0.0060, env: 0.80, sheen: 0.32, sheenColor: '#e6f4d4' },
+  // E — baked
+  cucumber: { map: 'stripe', bump: 'pore', roughMap: 'pore', rough: 0.48, cc: 0.30, ccR: 0.30, bumpScale: 0.0024, env: 1.00 },
+  carrot: { bump: 'crumb', roughMap: 'brushed', rough: 0.56, cc: 0.14, ccR: 0.42, bumpScale: 0.0090, env: 0.80 },
+  sandwich: { map: 'crumb', bump: 'crumb', roughMap: 'crumb', rough: 0.78, cc: 0.06, ccR: 0.42, bumpScale: 0.0110, env: 0.78 },
+};
+
+const skinCache = new Map();
+
+function skin(id) {
+  const hit = skinCache.get(id);
+  if (hit) return hit;
+  const s = SKIN[id];
+  if (!s) throw new Error(`No skin recipe for ${id}`);
+  const o = {
+    rough: s.rough,
+    metal: s.metal ?? 0,
+    clearcoat: s.cc,
+    clearcoatRoughness: s.ccR,
+    envMapIntensity: s.env,
+  };
+  if (s.map) o.map = detailTex(s.map, true);
+  if (s.bump) {
+    o.bumpMap = detailTex(s.bump, false);
+    o.bumpScale = s.bumpScale * BUMP_GAIN;
+  }
+  if (s.roughMap) o.roughnessMap = detailTex(s.roughMap, false);
+  if (s.sheen != null) {
+    o.sheen = s.sheen;
+    o.sheenRoughness = s.sheenRoughness ?? 0.88;
+    o.sheenColor = s.sheenColor ?? '#ffffff';
+  }
+  skinCache.set(id, o);
+  return o;
+}
+
+/* A recipe variant: same family, one or two terms swapped. */
+function skinVar(id, patch) {
+  const tag = Object.keys(patch).sort().map((k) => {
+    const v = patch[k];
+    return `${k}:${v && v.isTexture ? v.uuid : v}`;
+  }).join(',');
+  const key = `${id}~${tag}`;
+  const hit = skinCache.get(key);
+  if (hit) return hit;
+  const o = { ...skin(id), ...patch };
+  skinCache.set(key, o);
+  return o;
+}
+
+/* --------------------------------------------------------------------------
    Each builder returns { outer, core } — both in local coordinates where
    y = 0 is the shelf and the front faces +z.
    -------------------------------------------------------------------------- */
@@ -286,8 +1018,8 @@ const BUILDERS = {};
 
 BUILDERS.mandarin = () => {
   const outer = new THREE.Group();
-  put(outer, G.sphere, paint('#f2a13e'), [0, 0.072, 0], [0.085, 0.07, 0.082]);
-  put(outer, G.sphere, paint('#ffc15c', { rough: 0.5 }), [0.012, 0.104, 0.035], [0.04, 0.028, 0.035]);
+  const S = skin('mandarin');
+  put(outer, G.sphereHi, paint('#ef9a30', S), [0, 0.072, 0], [0.085, 0.07, 0.082]);
   put(outer, G.cyl, paint('#66452a'), [0, 0.143, 0], [0.0045, 0.018, 0.0045]);
   leaf(outer, 0.032, 0.151, 0, 0.037, '#4d8a45', -0.3, -0.4);
   leaf(outer, -0.026, 0.148, 0.007, 0.025, '#5d9b4c', 0.26, 0.4);
@@ -297,12 +1029,12 @@ BUILDERS.mandarin = () => {
 
 BUILDERS.peach = () => {
   const outer = new THREE.Group();
-  put(outer, G.sphere, paint('#f3a5a0'), [0, 0.076, 0], [0.082, 0.074, 0.078]);
-  put(outer, G.sphere, paint('#f5aaa3'), [-0.036, 0.102, 0], [0.052, 0.046, 0.058]);
-  put(outer, G.sphere, paint('#f7b4ad'), [0.036, 0.102, 0], [0.052, 0.046, 0.058]);
-  put(outer, G.sphere, paint('#ffcec0', { rough: 0.42 }), [0.03, 0.12, 0.035], [0.035, 0.025, 0.022]);
+  const S = skin('peach');
+  put(outer, G.sphere, paint('#f19b95', S), [0, 0.076, 0], [0.082, 0.074, 0.078]);
+  put(outer, G.sphere, paint('#f39a94', S), [-0.036, 0.102, 0], [0.052, 0.046, 0.058]);
+  put(outer, G.sphere, paint('#f5a9a2', S), [0.036, 0.102, 0], [0.052, 0.046, 0.058]);
   // soft crease
-  put(outer, G.cyl, paint('#ca7479'), [0, 0.105, 0.071], [0.003, 0.095, 0.003], [0.11, 0, 0]);
+  put(outer, G.cyl, paint('#ca7479', { rough: 0.58 }), [0, 0.105, 0.071], [0.003, 0.095, 0.003], [0.11, 0, 0]);
   put(outer, G.cyl, paint('#674a2c'), [0, 0.155, 0], [0.0045, 0.021, 0.0045]);
   leaf(outer, 0.042, 0.16, 0, 0.036, '#4e8a45', -0.45, 0.2);
   const core = coreBlob('#ffdba5', '#fff0cf', 0.06, 0.054, 0.061, 0.068, [{ x: 0.0, y: 0.0, z: 0.046, s: 0.012, color: '#ffe7b9' }]);
@@ -311,23 +1043,28 @@ BUILDERS.peach = () => {
 
 BUILDERS.strawberry = () => {
   const outer = new THREE.Group();
+  const S = skin('strawberry');
   const pts = [
     [0, 0], [0.036, 0.006], [0.062, 0.03], [0.074, 0.06], [0.071, 0.095],
     [0.058, 0.125], [0.036, 0.147], [0.012, 0.16], [0, 0.162],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  put(outer, new THREE.LatheGeometry(pts, 16), paint('#e84f5a'), [0, 0, 0]);
+  put(outer, new THREE.LatheGeometry(pts, 20), paint('#e33f4c', S), [0, 0, 0]);
+  // 14 achenes spread over the front hemisphere (z ≥ 0.038) so the face of the
+  // berry is dotted the way a real one is; the berry map carries the pits.
   const seeds = [
-    [0.031, 0.05, 0.062], [-0.035, 0.065, 0.057], [0.052, 0.08, 0.038],
-    [-0.018, 0.09, 0.065], [0.028, 0.108, 0.05], [-0.045, 0.105, 0.037],
-    [0.0, 0.125, 0.051], [0.0, 0.031, 0.069],
+    [0.028, 0.042, 0.064], [-0.030, 0.05, 0.062], [0.050, 0.066, 0.045], [-0.052, 0.072, 0.043],
+    [0.012, 0.058, 0.069], [-0.012, 0.082, 0.062], [0.036, 0.096, 0.052], [-0.036, 0.10, 0.048],
+    [0.0, 0.112, 0.055], [0.020, 0.124, 0.048], [-0.020, 0.032, 0.068], [0.046, 0.04, 0.048],
+    [-0.046, 0.115, 0.038], [0.008, 0.148, 0.038],
   ];
   for (const [x, y, z] of seeds) {
-    put(outer, G.sphereLo, paint('#ffe3a8', { rough: 0.5 }), [x, y, z], [0.0042, 0.006, 0.0032]);
+    put(outer, G.sphereLo, paint('#e2bf85', { rough: 0.5 }), [x, y, z], [0.0038, 0.0054, 0.0029]);
   }
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * TAU + 0.3;
+  // three sepals instead of five — the berry map carries the calyx shadow
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + 0.3;
     put(outer, G.sphere, paint(i % 2 ? '#4f8f45' : '#5fa14f', { rough: 0.7 }),
-      [Math.sin(a) * 0.036, 0.158, Math.cos(a) * 0.036], [0.028, 0.005, 0.013], [-0.35, a, 0]);
+      [Math.sin(a) * 0.036, 0.158, Math.cos(a) * 0.036], [0.031, 0.005, 0.015], [-0.35, a, 0]);
   }
   put(outer, G.cyl, paint('#507e3e'), [0, 0.172, 0], [0.004, 0.022, 0.004]);
   const core = coreBlob('#ffd2c3', '#fff2e7', 0.055, 0.058, 0.055, 0.065, [
@@ -339,15 +1076,17 @@ BUILDERS.strawberry = () => {
 
 BUILDERS.grapes = () => {
   const outer = new THREE.Group();
+  const S = skin('grapes');
   const balls = [
     [0, 0.19, 0], [-0.038, 0.163, 0], [0.038, 0.163, 0], [0, 0.142, 0.022],
     [-0.073, 0.126, 0], [0.073, 0.126, 0], [0, 0.102, 0], [-0.037, 0.074, 0],
     [0.037, 0.074, 0], [0, 0.042, 0], [-0.043, 0.108, 0.045], [0.038, 0.109, 0.043],
   ];
+  // three tones within 5% lightness; the glossy blobs they used to carry are
+  // now in the berry map (soft glints + pits)
+  const tones = ['#885cc2', '#8d63c7', '#8457bd'];
   balls.forEach(([x, y, z], i) => {
-    const col = i % 3 === 0 ? '#8760c0' : i % 3 === 1 ? '#7c52b5' : '#9269c9';
-    put(outer, G.sphere, paint(col, { rough: 0.42 }), [x, y, z], [0.041, 0.039, 0.04]);
-    if (i < 4) put(outer, G.sphereLo, paint('#cbb2ee', { rough: 0.3 }), [x - 0.015, y + 0.018, z + 0.027], [0.011, 0.007, 0.008]);
+    put(outer, G.sphereMid, paint(tones[i % 3], S), [x, y, z], [0.041, 0.039, 0.04]);
   });
   put(outer, G.cyl, paint('#5f4a2e'), [0, 0.235, 0], [0.0045, 0.044, 0.0045], [0.18, 0, 0]);
   leaf(outer, 0.043, 0.237, 0, 0.04, '#528e43', -0.4, 0.5);
@@ -357,8 +1096,8 @@ BUILDERS.grapes = () => {
 
 BUILDERS.greenapple = () => {
   const outer = new THREE.Group();
-  put(outer, G.sphere, paint('#8ec96b'), [0, 0.08, 0], [0.082, 0.077, 0.08]);
-  put(outer, G.sphere, paint('#b5e28c', { rough: 0.4 }), [0.023, 0.11, 0.04], [0.036, 0.02, 0.03]);
+  const S = skin('greenapple');
+  put(outer, G.sphereHi, paint('#85c25d', S), [0, 0.08, 0], [0.082, 0.077, 0.08]);
   put(outer, G.cyl, paint('#60462c'), [0, 0.158, 0], [0.0045, 0.025, 0.0045]);
   leaf(outer, 0.038, 0.166, 0, 0.036, '#4e8a45', -0.4, 0.3);
   // small cream label on the skin
@@ -370,10 +1109,10 @@ BUILDERS.greenapple = () => {
 
 BUILDERS.lemon = () => {
   const outer = new THREE.Group();
-  put(outer, G.sphere, paint('#efcf4c'), [0, 0.068, 0], [0.086, 0.058, 0.06], [0, 0, 0.13]);
-  put(outer, G.sphere, paint('#ffe473', { rough: 0.5 }), [0.034, 0.088, 0.022], [0.03, 0.016, 0.024]);
-  put(outer, G.sphereLo, paint('#efcf4c'), [0.083, 0.079, 0], [0.011, 0.012, 0.012]);
-  put(outer, G.sphereLo, paint('#efcf4c'), [-0.083, 0.058, 0], [0.011, 0.012, 0.012]);
+  const S = skin('lemon');
+  put(outer, G.sphereHi, paint('#ecc63a', S), [0, 0.068, 0], [0.086, 0.058, 0.06], [0, 0, 0.13]);
+  put(outer, G.sphereLo, paint('#ecc63a', S), [0.083, 0.079, 0], [0.011, 0.012, 0.012]);
+  put(outer, G.sphereLo, paint('#ecc63a', S), [-0.083, 0.058, 0], [0.011, 0.012, 0.012]);
   leaf(outer, 0.015, 0.132, 0, 0.03, '#4e8a45', 0.25, 0.2);
   const core = coreBlob('#ffeb9e', '#fffbd3', 0.065, 0.044, 0.045, 0.068);
   return { outer, core };
@@ -383,10 +1122,10 @@ BUILDERS.lemon = () => {
 
 BUILDERS.tomato = () => {
   const outer = new THREE.Group();
-  put(outer, G.sphere, paint('#e6543e'), [0, 0.073, 0], [0.084, 0.071, 0.082]);
-  put(outer, G.sphere, paint('#f26b50', { rough: 0.5 }), [-0.04, 0.082, 0.012], [0.046, 0.045, 0.052]);
-  put(outer, G.sphere, paint('#f26b50', { rough: 0.5 }), [0.042, 0.079, 0.008], [0.045, 0.043, 0.05]);
-  put(outer, G.sphere, paint('#ff8a6a', { rough: 0.35 }), [0.022, 0.105, 0.054], [0.03, 0.017, 0.015]);
+  const S = skin('tomato');
+  put(outer, G.sphereHi, paint('#e34934', S), [0, 0.073, 0], [0.084, 0.071, 0.082]);
+  put(outer, G.sphereMid, paint('#ec5a44', S), [-0.04, 0.082, 0.012], [0.046, 0.045, 0.052]);
+  put(outer, G.sphereMid, paint('#ec5a44', S), [0.042, 0.079, 0.008], [0.045, 0.043, 0.05]);
   put(outer, G.cyl, paint('#50753b'), [0, 0.15, 0], [0.005, 0.024, 0.005]);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * TAU + 0.4;
@@ -403,28 +1142,26 @@ BUILDERS.tomato = () => {
 
 BUILDERS.lettuce = () => {
   const outer = new THREE.Group();
-  put(outer, G.sphere, paint('#8fc173'), [0, 0.07, 0], [0.082, 0.062, 0.082]);
+  const S = skin('lettuce');
+  put(outer, G.sphere, paint('#8abd6a', S), [0, 0.07, 0], [0.082, 0.062, 0.082]);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * TAU + 0.12;
-    put(outer, G.sphere, paint(i % 2 ? '#a3d585' : '#97ca79', { rough: 0.72 }),
+    put(outer, G.sphere, paint(i % 2 ? '#9fd07f' : '#93c673', S),
       [Math.sin(a) * 0.064, 0.105, Math.cos(a) * 0.064], [0.066, 0.032, 0.041], [0.38, a - Math.PI / 2, 0]);
-    put(outer, G.sphere, paint('#c5e69b', { rough: 0.68 }),
+    put(outer, G.sphere, paint('#c0e296', S),
       [Math.sin(a + 0.45) * 0.047, 0.125, Math.cos(a + 0.45) * 0.047], [0.047, 0.027, 0.03],
       [0.2, a + 0.45 - Math.PI / 2, 0.15]);
   }
-  put(outer, G.sphere, paint('#d2eca9', { rough: 0.65 }), [0, 0.112, 0], [0.044, 0.04, 0.044]);
+  put(outer, G.sphere, paint('#cfe8a4', S), [0, 0.112, 0], [0.044, 0.04, 0.044]);
   const core = coreBlob('#e6f0b5', '#fbffd1', 0.054, 0.047, 0.054, 0.07);
   return { outer, core };
 };
 
 BUILDERS.cucumber = () => {
   const outer = new THREE.Group();
-  put(outer, new THREE.CapsuleGeometry(0.036, 0.115, 4, 12), paint('#528f55'), [0, 0.098, 0]);
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4;
-    put(outer, G.sphereLo, paint('#86c180', { rough: 0.65 }),
-      [Math.sin(a) * 0.032, 0.025 + i * 0.023, Math.cos(a) * 0.032], [0.006, 0.005, 0.005]);
-  }
+  const S = skin('cucumber');
+  // the seven wart spheres now live in the stripe map (wart bands + dots)
+  put(outer, new THREE.CapsuleGeometry(0.036, 0.115, 6, 16), paint('#4e8a51', S), [0, 0.098, 0]);
   put(outer, G.cyl, paint('#486f36'), [0.016, 0.2, 0], [0.0045, 0.022, 0.0045], [0.2, 0, -0.3]);
   leaf(outer, 0.05, 0.204, 0, 0.029, '#4a8745', -0.4, 0.4);
   put(outer, G.sphereLo, paint('#d7e9bb', { rough: 0.35 }), [0.02, 0.135, 0.03], [0.012, 0.031, 0.011], [0, 0, -0.1]);
@@ -437,9 +1174,15 @@ BUILDERS.cucumber = () => {
 
 BUILDERS.carrot = () => {
   const outer = new THREE.Group();
-  put(outer, new THREE.ConeGeometry(0.046, 0.17, 12), paint('#ec8a30'), [0, 0.086, 0]);
-  for (let i = 0; i < 4; i++) {
-    put(outer, G.torus, paint('#c96f21', { rough: 0.65 }), [0, 0.045 + i * 0.032, 0], [0.039 - i * 0.008, 0.039 - i * 0.008, 0.039 - i * 0.008], [Math.PI / 2, 0, 0]);
+  const S = skin('carrot');
+  put(outer, new THREE.ConeGeometry(0.046, 0.17, 12), paint('#e98328', S), [0, 0.086, 0]);
+  // two rings kept (the widest at its original size, so the bounding box is
+  // unchanged) and spread up the taper so the stack still reads as a carrot;
+  // the finer growth rings moved into the crumb relief
+  for (let i = 0; i < 2; i++) {
+    const y = i === 0 ? 0.045 : 0.108;
+    const s = i === 0 ? 0.039 : 0.025;
+    put(outer, G.torus, paint('#c96f21', skinVar('carrot', { bumpScale: 0.0016 * BUMP_GAIN })), [0, y, 0], [s, s, s], [Math.PI / 2, 0, 0]);
   }
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * TAU + 0.5;
@@ -453,23 +1196,34 @@ BUILDERS.carrot = () => {
 
 BUILDERS.onion = () => {
   const outer = new THREE.Group();
-  put(outer, G.sphere, paint('#8e5a9c'), [0, 0.079, 0], [0.08, 0.077, 0.08]);
-  put(outer, G.sphere, paint('#9d6aaa', { rough: 0.48 }), [-0.034, 0.06, 0.036], [0.05, 0.06, 0.045]);
-  put(outer, G.sphere, paint('#7b4a8a', { rough: 0.6 }), [0.032, 0.118, 0.02], [0.046, 0.04, 0.05]);
-  put(outer, new THREE.ConeGeometry(0.03, 0.055, 10), paint('#8e5a9c'), [0, 0.166, 0], [1, 1, 1]);
+  const S = skin('onion');
+  put(outer, G.sphere, paint('#8a5499', S), [0, 0.079, 0], [0.08, 0.077, 0.08]);
+  put(outer, G.sphere, paint('#9962a4', S), [-0.034, 0.06, 0.036], [0.05, 0.06, 0.045]);
+  put(outer, G.sphere, paint('#774683', S), [0.032, 0.118, 0.02], [0.046, 0.04, 0.05]);
+  put(outer, new THREE.ConeGeometry(0.03, 0.055, 10), paint('#8a5499', S), [0, 0.166, 0], [1, 1, 1]);
   put(outer, G.cyl, paint('#63402c'), [0.005, 0.204, 0], [0.0045, 0.03, 0.0045], [0.18, 0, 0.2]);
   for (let i = 0; i < 3; i++) {
     put(outer, G.cyl, paint('#e0d0b9'), [(i - 1) * 0.01, 0.008, 0], [0.002, 0.018, 0.002], [i * 0.3, 0, 0]);
   }
-  put(outer, G.sphereLo, paint('#b890c2', { rough: 0.5 }), [0.025, 0.105, 0.058], [0.026, 0.018, 0.012]);
   const core = coreBlob('#f1e1c9', '#fff6e2', 0.06, 0.056, 0.06, 0.07);
   return { outer, core };
 };
 
 BUILDERS.corn = () => {
   const outer = new THREE.Group();
-  const cornMat = new THREE.MeshStandardMaterial({ map: cornTexture(), roughness: 0.58 });
-  put(outer, new THREE.CylinderGeometry(0.043, 0.05, 0.15, 20, 1, true), cornMat, [0, 0.086, 0]);
+  // the painted kernel map is kept; the relief comes from the kernel bump map
+  // (same 10×12 grid, same repeat) and the pores from the pore map
+  const cornMat = paint('#ffffff', {
+    map: cornTexture(),
+    rough: 0.45,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.22,
+    bumpMap: detailTex('kernel'),
+    bumpScale: 0.0026 * BUMP_GAIN,
+    roughnessMap: detailTex('pore'),
+    envMapIntensity: 1.0,
+  });
+  put(outer, new THREE.CylinderGeometry(0.043, 0.05, 0.15, 24, 1, true), cornMat, [0, 0.086, 0]);
   put(outer, G.sphere, paint('#f2cc55'), [0, 0.16, 0], [0.043, 0.018, 0.043]);
   put(outer, G.sphere, paint('#e7b83f'), [0, 0.012, 0], [0.05, 0.018, 0.05]);
   for (let i = 0; i < 4; i++) {
@@ -489,35 +1243,69 @@ BUILDERS.corn = () => {
 
 BUILDERS.creamcup = () => {
   const outer = new THREE.Group();
-  put(outer, new THREE.CylinderGeometry(0.049, 0.037, 0.095, 18), paint('#f8edda'), [0, 0.05, 0]);
-  put(outer, new THREE.CylinderGeometry(0.0505, 0.046, 0.023, 18), paint('#f5afb7', { rough: 0.5 }), [0, 0.08, 0]);
-  put(outer, G.cyl, paint('#f4e2c8'), [0, 0.101, 0], [0.044, 0.012, 0.044]);
-  put(outer, G.sphere, paint('#fff6e7', { rough: 0.45 }), [0, 0.113, 0], [0.036, 0.018, 0.036]);
-  put(outer, G.sphere, paint('#fff9ee', { rough: 0.4 }), [0.004, 0.126, 0.004], [0.025, 0.017, 0.025]);
-  put(outer, G.sphere, paint('#fffaf0', { rough: 0.4 }), [0.0, 0.139, 0.0], [0.013, 0.018, 0.013]);
+  // E family paper cup: matte crumb relief, brushed flow marks in the roughness
+  const cup = {
+    rough: 0.62,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.44,
+    envMapIntensity: 0.85,
+    bumpMap: detailTex('crumb'),
+    bumpScale: 0.0016 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  // F family cream: tight glaze highlight
+  const cream = {
+    rough: 0.42,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.10,
+    envMapIntensity: 1.35,
+    bumpMap: detailTex('crumb'),
+    bumpScale: 0.0012 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  put(outer, new THREE.CylinderGeometry(0.049, 0.037, 0.095, 20), paint('#f8edda', cup), [0, 0.05, 0]);
+  put(outer, new THREE.CylinderGeometry(0.0505, 0.046, 0.023, 20), paint('#f5afb7', cup), [0, 0.08, 0]);
+  put(outer, G.cyl, paint('#f4e2c8', cup), [0, 0.101, 0], [0.044, 0.012, 0.044]);
+  put(outer, G.sphere, paint('#fff7ea', cream), [0, 0.113, 0], [0.036, 0.018, 0.036]);
+  put(outer, G.sphere, paint('#fffaef', cream), [0.004, 0.126, 0.004], [0.025, 0.017, 0.025]);
+  put(outer, G.sphere, paint('#fffbf2', cream), [0.0, 0.139, 0.0], [0.013, 0.018, 0.013]);
   for (const [x, y, z, s] of [[0.02, 0.11, 0.025, 0.014], [-0.022, 0.11, 0.02, 0.013], [0.0, 0.112, -0.024, 0.012]]) {
-    put(outer, G.sphere, paint('#e7525e', { rough: 0.4 }), [x, y, z], [s, s * 0.92, s]);
+    put(outer, G.sphere, paint('#e64b58', { rough: 0.30, clearcoat: 0.55, clearcoatRoughness: 0.16, envMapIntensity: 1.2 }), [x, y, z], [s, s * 0.92, s]);
   }
   leaf(outer, 0.016, 0.148, 0.0, 0.024, '#538d49', -0.25, 0.5);
-  put(outer, G.plane, new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, (c) => {
-    c.fillStyle = '#fff3dc'; c.fillRect(0, 0, 256, 128);
-    c.strokeStyle = '#e0a4ab'; c.lineWidth = 8; c.strokeRect(4, 4, 248, 120);
-    c.fillStyle = '#b2525e'; c.textAlign = 'center'; c.font = `700 45px ${SERIF}`; c.fillText('草莓', 128, 60);
-    c.font = `700 17px ${SANS}`; c.fillText('BERRY CUP', 128, 100);
-  }), roughness: 0.7 }), [0, 0.043, 0.0455], [0.06, 0.032, 1]);
+  put(outer, G.plane, new THREE.MeshStandardMaterial({ map: creamCupLabel(), roughness: 0.7 }), [0, 0.043, 0.0455], [0.06, 0.032, 1]);
   const core = coreBlob('#ffd8d0', '#fff2e8', 0.044, 0.052, 0.044, 0.056, [{ x: 0.01, y: 0.01, z: 0.03, s: 0.008, color: '#f8a3ac' }]);
   return { outer, core };
 };
 
 BUILDERS.pudding = () => {
   const outer = new THREE.Group();
-  put(outer, new THREE.CylinderGeometry(0.067, 0.072, 0.008, 20), paint('#f4e4c6'), [0, 0.004, 0]);
-  put(outer, new THREE.CylinderGeometry(0.044, 0.057, 0.085, 20), paint('#f4cf7a'), [0, 0.049, 0]);
-  put(outer, new THREE.CylinderGeometry(0.041, 0.044, 0.014, 20), paint('#8d4d27', { rough: 0.4 }), [0, 0.097, 0]);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU + 0.4;
-    put(outer, G.sphere, paint('#8d4d27', { rough: 0.4 }), [Math.sin(a) * 0.04, 0.091, Math.cos(a) * 0.04], [0.012, 0.022, 0.01]);
-  }
+  // body: caramel-spotted custard under a glossy glaze
+  const body = {
+    rough: 0.26,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 1.25,
+    map: detailTex('crumb', true),
+    bumpMap: detailTex('crumb'),
+    bumpScale: 0.0014 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  // caramel cap: the wettest thing on the shelf
+  const caramel = {
+    rough: 0.16,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.4,
+    map: detailTex('crumb', true),
+    bumpMap: detailTex('crumb'),
+    bumpScale: 0.0010 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  put(outer, new THREE.CylinderGeometry(0.067, 0.072, 0.008, 24), paint('#f4e4c6', { rough: 0.5, envMapIntensity: 0.9 }), [0, 0.004, 0]);
+  put(outer, new THREE.CylinderGeometry(0.044, 0.057, 0.085, 24), paint('#f5cd76', body), [0, 0.049, 0]);
+  // the four caramel drips are gone; the brushed roughness map carries the flow
+  put(outer, new THREE.CylinderGeometry(0.041, 0.044, 0.014, 24), paint('#8a4722', caramel), [0, 0.097, 0]);
   put(outer, G.sphere, paint('#fff3d7', { rough: 0.35 }), [0.012, 0.107, 0.006], [0.02, 0.014, 0.02]);
   put(outer, G.sphere, paint('#f3a65e', { rough: 0.4 }), [0.021, 0.112, 0.015], [0.008, 0.008, 0.008]);
   const core = coreBlob('#ffe2a0', '#fff6ce', 0.05, 0.045, 0.05, 0.06);
@@ -526,29 +1314,53 @@ BUILDERS.pudding = () => {
 
 BUILDERS.sandwich = () => {
   const outer = new THREE.Group();
-  put(outer, G.rounded, paint('#dbaa67'), [0, 0.026, 0], [0.118, 0.052, 0.074]);
-  put(outer, G.rounded, paint('#e2b576', { rough: 0.62 }), [0, 0.115, 0], [0.118, 0.052, 0.074]);
-  put(outer, G.rounded, paint('#c18f52'), [0, 0.012, 0], [0.106, 0.018, 0.065]);
-  put(outer, G.rounded, paint('#fff3d7', { rough: 0.5 }), [0, 0.07, 0], [0.108, 0.046, 0.063]);
+  const bread = skin('sandwich');
+  const cream = {
+    rough: 0.46,
+    clearcoat: 0.26,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.05,
+    bumpMap: detailTex('crumb'),
+    bumpScale: 0.0022 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  put(outer, G.rounded4, paint('#d9a45f', bread), [0, 0.026, 0], [0.118, 0.052, 0.074]);
+  put(outer, G.rounded4, paint('#ddab6a', bread), [0, 0.115, 0], [0.118, 0.052, 0.074]);
+  put(outer, G.rounded4, paint('#bd8a4c', skinVar('sandwich', { rough: 0.70 })), [0, 0.012, 0], [0.106, 0.018, 0.065]);
+  put(outer, G.rounded4, paint('#fff3d7', cream), [0, 0.07, 0], [0.108, 0.046, 0.063]);
   // gentle cream bulges
-  put(outer, G.sphere, paint('#fff3d7', { rough: 0.5 }), [-0.03, 0.068, 0.05], [0.036, 0.019, 0.012]);
-  put(outer, G.sphere, paint('#fff3d7', { rough: 0.5 }), [0.034, 0.072, 0.047], [0.026, 0.016, 0.012]);
+  put(outer, G.sphere, paint('#fff3d7', cream), [-0.03, 0.068, 0.05], [0.036, 0.019, 0.012]);
+  put(outer, G.sphere, paint('#fff3d7', cream), [0.034, 0.072, 0.047], [0.026, 0.016, 0.012]);
   for (let i = 0; i < 5; i++) {
     put(outer, G.sphereLo, paint('#fff5de', { rough: 0.7 }), [(-0.04 + i * 0.02), 0.143, 0.01 + (i % 2) * 0.015], [0.004, 0.003, 0.004]);
   }
-  put(outer, G.plane, new THREE.MeshStandardMaterial({ map: canvasTex(160, 160, (c) => {
-    c.fillStyle = '#f9ead0'; c.beginPath(); c.arc(80, 80, 62, 0, TAU); c.fill();
-    c.strokeStyle = '#c78e4a'; c.lineWidth = 5; c.stroke();
-    c.fillStyle = '#a77038'; c.font = `700 42px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('奶', 80, 85);
-  }), roughness: 0.75, transparent: true }), [0, 0.113, 0.038], [0.034, 0.034, 1]);
+  put(outer, G.plane, new THREE.MeshStandardMaterial({ map: creamBreadLabel(), roughness: 0.75, transparent: true }), [0, 0.113, 0.038], [0.034, 0.034, 1]);
   const core = coreBlob('#fff2d0', '#fffbea', 0.052, 0.04, 0.052, 0.063);
   return { outer, core };
 };
 
 BUILDERS.donut = () => {
   const outer = new THREE.Group();
-  put(outer, new THREE.TorusGeometry(0.046, 0.024, 10, 22), paint('#dba25f'), [0, 0.026, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
-  put(outer, new THREE.TorusGeometry(0.047, 0.014, 8, 22), paint('#eb99b5', { rough: 0.35 }), [0, 0.038, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
+  const dough = {
+    rough: 0.66,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.42,
+    envMapIntensity: 0.82,
+    bumpMap: detailTex('pore'),
+    bumpScale: 0.0032 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  const icing = {
+    rough: 0.15,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.42,
+    bumpMap: detailTex('pore'),
+    bumpScale: 0.0010 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  put(outer, new THREE.TorusGeometry(0.046, 0.024, 12, 26), paint('#d89c58', dough), [0, 0.026, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
+  put(outer, new THREE.TorusGeometry(0.047, 0.014, 10, 26), paint('#ec94b2', icing), [0, 0.038, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
   const colors = ['#fff3de', '#ffe28a', '#8fd3da', '#c9acec', '#f5f0e3'];
   for (let i = 0; i < 11; i++) {
     const a = i * 2.35 + 0.2;
@@ -561,16 +1373,34 @@ BUILDERS.donut = () => {
 
 BUILDERS.eggtart = () => {
   const outer = new THREE.Group();
-  put(outer, new THREE.CylinderGeometry(0.056, 0.043, 0.048, 20), paint('#d39c5e'), [0, 0.027, 0]);
-  put(outer, G.torus, paint('#edbd7d', { rough: 0.62 }), [0, 0.049, 0], [0.053, 0.053, 0.022], [Math.PI / 2, 0, 0]);
-  put(outer, new THREE.CylinderGeometry(0.047, 0.048, 0.012, 20), paint('#ffd46b', { rough: 0.42 }), [0, 0.051, 0]);
+  const pastry = {
+    rough: 0.80,
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.42,
+    envMapIntensity: 0.80,
+    bumpMap: detailTex('crumb'),
+    bumpScale: 0.0100 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  const custard = {
+    rough: 0.19,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.07,
+    envMapIntensity: 1.42,
+    bumpMap: detailTex('crumb'),
+    bumpScale: 0.0011 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  put(outer, new THREE.CylinderGeometry(0.056, 0.043, 0.048, 20), paint('#d1995a', pastry), [0, 0.027, 0]);
+  put(outer, G.torus, paint('#e9b877', pastry), [0, 0.049, 0], [0.053, 0.053, 0.022], [Math.PI / 2, 0, 0]);
+  put(outer, new THREE.CylinderGeometry(0.047, 0.048, 0.012, 20), paint('#ffd066', custard), [0, 0.051, 0]);
   for (const [x, z, s] of [[0.018, 0.02, 0.013], [-0.022, 0.012, 0.01], [0.004, -0.026, 0.009], [-0.012, -0.014, 0.007], [0.03, -0.012, 0.007]]) {
     put(outer, G.sphereLo, paint('#7c421e', { rough: 0.5 }), [x, 0.057, z], [s, 0.0035, s]);
   }
   // fluted pastry edge
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU;
-    put(outer, G.sphere, paint(i % 2 ? '#e0ad6d' : '#c99253', { rough: 0.7 }),
+    put(outer, G.sphere, paint(i % 2 ? '#dda765' : '#c48c4f', pastry),
       [Math.sin(a) * 0.052, 0.032, Math.cos(a) * 0.052], [0.01, 0.026, 0.011], [0, a, 0]);
   }
   const core = coreBlob('#ffe2a3', '#fff7d0', 0.047, 0.026, 0.047, 0.036);
@@ -579,10 +1409,14 @@ BUILDERS.eggtart = () => {
 
 BUILDERS.daifuku = () => {
   const outer = new THREE.Group();
-  put(outer, G.sphere, paint('#9bc787'), [0, 0.06, 0], [0.075, 0.057, 0.075]);
-  put(outer, G.sphere, paint('#aad497', { rough: 0.48 }), [-0.026, 0.075, 0.02], [0.052, 0.04, 0.05]);
-  const dots = [[-0.03, 0.104, 0.022], [0.034, 0.099, 0.012], [0.003, 0.112, 0.01], [-0.01, 0.088, 0.06], [0.044, 0.07, 0.038], [-0.045, 0.072, 0.031], [0.017, 0.108, 0.035]];
-  for (const [x, y, z] of dots) put(outer, G.sphereLo, paint('#f6f8e8', { rough: 0.8 }), [x, y, z], [0.008, 0.003, 0.006]);
+  // mochi: fuzz bump on the big body, the starch (pore) grains on the upper lobe
+  const S = skin('daifuku');
+  put(outer, G.sphere, paint('#98c384', S), [0, 0.06, 0], [0.075, 0.057, 0.075]);
+  put(outer, G.sphere, paint('#a6cf92', skinVar('daifuku', {
+    bumpMap: detailTex('pore'),
+    bumpScale: 0.0018 * BUMP_GAIN,
+  })), [-0.026, 0.075, 0.02], [0.052, 0.04, 0.05]);
+  // the seven dusting dots are gone — the pore map dusts the whole skin now
   leaf(outer, 0.014, 0.122, 0, 0.023, '#5a914a', -0.2, 0.4);
   const core = coreBlob('#edf1c8', '#fbfedc', 0.052, 0.04, 0.052, 0.055);
   return { outer, core };
@@ -593,32 +1427,73 @@ BUILDERS.daifuku = () => {
 function buildCan(outer, core, def, colors) {
   const r = 0.033;
   const h = 0.112;
-  put(outer, new THREE.CylinderGeometry(r, r, h, 20, 1, true), canMaterial(def), [0, h / 2 + 0.004, 0]);
-  const metal = paint('#c7c5c0', { rough: 0.28, metal: 0.55 });
+  put(outer, new THREE.CylinderGeometry(r, r, h, 24, 1, true), canMaterial(def), [0, h / 2 + 0.004, 0]);
+  // G family lid: bare aluminium, brushed, beaded with condensation
+  const metal = paint('#d6d4cf', {
+    rough: 0.24,
+    metal: 0.74,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.10,
+    roughnessMap: detailTex('drops'),
+    envMapIntensity: 1.8,
+  });
   put(outer, G.cyl, metal, [0, 0.006, 0], [r * 1.02, 0.008, r * 1.02]);
   put(outer, G.cyl, metal, [0, h + 0.003, 0], [r * 1.02, 0.008, r * 1.02]);
-  put(outer, G.cyl, paint('#dedcd6', { rough: 0.3, metal: 0.5 }), [0, h + 0.007, 0], [r * 0.9, 0.004, r * 0.9]);
-  put(outer, G.box, paint('#8f9696', { metal: 0.45, rough: 0.3 }), [0.006, h + 0.0095, 0], [0.014, 0.0012, 0.005]);
+  put(outer, G.cyl, paint('#e6e4de', {
+    rough: 0.26,
+    metal: 0.72,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.10,
+    roughnessMap: detailTex('drops'),
+    envMapIntensity: 1.8,
+  }), [0, h + 0.007, 0], [r * 0.9, 0.004, r * 0.9]);
+  put(outer, G.box, paint('#9aa0a0', { metal: 0.55, rough: 0.28 }), [0.006, h + 0.0095, 0], [0.014, 0.0012, 0.005]);
   put(core, G.cyl, paint(colors[0], { rough: 0.24 }), [0, h * 0.5, 0], [r * 0.82, h * 0.9, r * 0.82]);
   put(core, G.sphere, paint(colors[1], { rough: 0.24 }), [0, h * 0.95, 0], [r * 0.82, r * 0.5, r * 0.82]);
   put(core, G.sphere, paint(colors[1], { rough: 0.24 }), [0, h * 0.05, 0], [r * 0.82, r * 0.5, r * 0.82]);
-  put(core, G.sphereLo, paint('#ffffff', { rough: 0.25 }), [-0.01, h * 0.62, 0.026], [0.007, 0.02, 0.004]);
+  put(core, G.sphereLo, paint('#fdfbf4', { rough: 0.25 }), [-0.01, h * 0.62, 0.026], [0.007, 0.02, 0.004]);
 }
+
+/* H family — cold bottle: wet glaze over condensation beads. */
+const BOTTLE_SKIN = {
+  matchamilk: { rough: 0.18, cc: 0.90, ccR: 0.08, env: 1.5, bump: 'drops', bumpScale: 0.0018 },
+  icedcoffee: { rough: 0.20, cc: 0.85, ccR: 0.06, env: 1.6, bump: 'drops', bumpScale: 0.0018 },
+  lacto: { rough: 0.20, cc: 0.85, ccR: 0.10, env: 1.45, bump: 'fuzz', bumpScale: 0.0006 },
+};
 
 function buildBottle(outer, core, def) {
   const pts = [
     [0, 0], [0.025, 0], [0.031, 0.011], [0.031, 0.063], [0.026, 0.076],
     [0.014, 0.086], [0.011, 0.089], [0.011, 0.101], [0.014, 0.103], [0.014, 0.112], [0, 0.112],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  const lathe = new THREE.LatheGeometry(pts, 16);
-  const liquid = { matchamilk: '#9bb985', icedcoffee: '#6e4a36', lacto: '#e4f0f1' }[def.id] || '#ecdcb8';
-  put(outer, lathe, paint(liquid, { rough: 0.38 }), [0, 0, 0]);
-  put(outer, G.cyl, paint(def.id === 'lacto' ? '#6aaed2' : '#e9e6d5', { rough: 0.45 }), [0, 0.119, 0], [0.0155, 0.018, 0.0155]);
-  put(outer, G.cyl, paint('#e7e5db', { rough: 0.5 }), [0, 0.108, 0], [0.0145, 0.004, 0.0145]);
+  const lathe = new THREE.LatheGeometry(pts, 20);
+  const liquid = { matchamilk: '#97b57f', icedcoffee: '#6b4734', lacto: '#e9f2f3' }[def.id] || '#ecdcb8';
+  const s = BOTTLE_SKIN[def.id] || BOTTLE_SKIN.matchamilk;
+  put(outer, lathe, paint(liquid, {
+    rough: s.rough,
+    clearcoat: s.cc,
+    clearcoatRoughness: s.ccR,
+    envMapIntensity: s.env,
+    bumpMap: detailTex(s.bump),
+    bumpScale: s.bumpScale * BUMP_GAIN,
+    roughnessMap: detailTex('drops'),
+  }), [0, 0, 0]);
+  put(outer, G.cyl, paint(def.id === 'lacto' ? '#6aaed2' : '#e9e6d5', {
+    rough: 0.34,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.3,
+  }), [0, 0.119, 0], [0.0155, 0.018, 0.0155]);
+  put(outer, G.cyl, paint('#e7e5db', {
+    rough: 0.36,
+    clearcoat: 0.4,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 1.25,
+  }), [0, 0.108, 0], [0.0145, 0.004, 0.0145]);
   put(outer, G.plane, bottleLabelMaterial(def), [0, 0.045, 0.0315], [0.05, 0.045, 1]);
   put(core, G.cyl, paint(liquid, { rough: 0.25 }), [0, 0.052, 0], [0.024, 0.083, 0.024]);
   put(core, G.sphere, paint(liquid, { rough: 0.25 }), [0, 0.094, 0], [0.021, 0.014, 0.021]);
-  put(core, G.sphereLo, paint('#ffffff', { rough: 0.3 }), [-0.007, 0.065, 0.021], [0.006, 0.018, 0.003]);
+  put(core, G.sphereLo, paint('#fdfbf4', { rough: 0.3 }), [-0.007, 0.065, 0.021], [0.006, 0.018, 0.003]);
 }
 
 BUILDERS.peachsoda = () => {
@@ -638,7 +1513,7 @@ BUILDERS.matchamilk = () => {
 };
 BUILDERS.icedcoffee = () => {
   const outer = new THREE.Group(), core = new THREE.Group();
-  buildCan(outer, core, PRODUCTS.find((p) => p.id === 'icedcoffee'), ['#9a6b46', '#c19468']);
+  buildCan(outer, core, PRODUCTS.find((p) => p.id === 'icedcoffee'), ['#7d5439', '#c19468']);
   return { outer, core };
 };
 BUILDERS.berrysoda = () => {
@@ -833,7 +1708,14 @@ function buildRuptureLayer(outer, root, box, def, core) {
     bevelEnabled: true, bevelSize: 0.0017, bevelThickness: 0.0017,
     bevelSegments: 2, curveSegments: 1, steps: 1,
   });
-  const lip = new THREE.Mesh(lipGeo, paint(topTear ? (def.id === 'eggtart' ? '#e6b16f' : '#f0a0b8') : fx.light, { rough: 0.32 }));
+  // The lip and the flakes are torn crisp skin, not plastic film: they carry
+  // the same order of clearcoat / roughness as the shell they came from.
+  const lip = new THREE.Mesh(lipGeo, paint(topTear ? (def.id === 'eggtart' ? '#e6b16f' : '#f0a0b8') : fx.light, {
+    rough: 0.32,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.2,
+  }));
   if (topTear) {
     lip.position.set(centre.x, lipZ, centre.z);
     lip.rotation.x = -Math.PI / 2;
@@ -867,7 +1749,12 @@ function buildRuptureLayer(outer, root, box, def, core) {
       depth: 0.004, bevelEnabled: true, bevelSize: 0.0012, bevelThickness: 0.0012,
       bevelSegments: 1, curveSegments: 1, steps: 1,
     });
-    const chip = new THREE.Mesh(chipGeo, paint(chipColours[i % 3], { rough: 0.34 }));
+    const chip = new THREE.Mesh(chipGeo, paint(chipColours[i % 3], {
+      rough: 0.34,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 1.15,
+    }));
     if (topTear) {
       chip.position.set(
         centre.x + Math.cos(a) * rx * rr,
@@ -894,6 +1781,10 @@ function enrichCore(core, def) {
   const rnd = seededRandom({ id: `${def.id}-filling` });
   // The original filling is kept, but wet things read best with a tight wet
   // highlight. These material clones are on the hidden core only.
+  // The shell's roughness mottle is carried over so the exposed filling is
+  // still unevenly wet; the bump map is copied but held at zero so the core's
+  // own detail never fights the shell's relief.  Filling materials carry no
+  // maps of their own, so the shared pore map supplies the wet mottle.
   core.traverse((o) => {
     if (!o.isMesh || !o.material) return;
     const src = o.material;
@@ -901,10 +1792,14 @@ function enrichCore(core, def) {
     const mat = new THREE.MeshPhysicalMaterial({
       color: src.color.clone(),
       map: src.map || null,
-      roughness: Math.min(0.25, (src.roughness ?? 0.6) * 0.56),
+      bumpMap: src.bumpMap || null,
+      bumpScale: 0,
+      roughnessMap: src.roughnessMap || detailTex('pore'),
+      roughness: Math.min(0.20, (src.roughness ?? 0.6) * 0.56),
       metalness: src.metalness ?? 0,
-      clearcoat: 0.8,
-      clearcoatRoughness: 0.16,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.3,
       emissive: src.color.clone().multiplyScalar(0.055),
     });
     o.material = mat;
@@ -960,7 +1855,7 @@ function enrichCore(core, def) {
     const dx = Math.cos(a) * cs.x * 0.46 * rr;
     const dy = Math.sin(a) * cs.y * 0.42 * rr;
     if (fx.kind === 'fizz') {
-      addDrop(dx, dy, Math.min(cs.x, cs.y) * (0.035 + rnd() * 0.035), i % 3 === 0 ? '#ffffff' : fx.light, 0.5, 1);
+      addDrop(dx, dy, Math.min(cs.x, cs.y) * (0.035 + rnd() * 0.035), i % 3 === 0 ? '#fdfbf4' : fx.light, 0.5, 1);
     } else if (fx.seed && i % 2 === 0) {
       addDrop(dx, dy, Math.min(cs.x, cs.y) * (0.048 + rnd() * 0.026), fx.seed, 0.93, 0.68);
     } else {

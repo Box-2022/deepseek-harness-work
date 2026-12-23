@@ -392,11 +392,28 @@ controls.update();
    -------------------------------------------------------------------------- */
 
 const RAIN_LEVELS = [
-  { name: '细雨', count: 800, opacity: 0.24, speed: 0.9, capacity: 0.46, fillRate: 0.01, eaveFlow: 0.5, roofSplashes: 34 },
-  { name: '中雨', count: 1600, opacity: 0.32, speed: 1.0, capacity: 0.78, fillRate: 0.018, eaveFlow: 0.8, roofSplashes: 68 },
-  { name: '暴雨', count: 2800, opacity: 0.43, speed: 1.15, capacity: 1.0, fillRate: 0.03, eaveFlow: 1.0, roofSplashes: 120 },
+  { name: '细雨', count: 800, opacity: 0.24, speed: 0.9, rainRate: 0.18, wetTarget: 0.78, wetTau: 35, eaveFlow: 0.5, roofSplashes: 34 },
+  { name: '中雨', count: 1600, opacity: 0.32, speed: 1.0, rainRate: 1.0, wetTarget: 1.0, wetTau: 10, eaveFlow: 0.8, roofSplashes: 68 },
+  { name: '暴雨', count: 2800, opacity: 0.43, speed: 1.15, rainRate: 1.66, wetTarget: 1.0, wetTau: 7, eaveFlow: 1.0, roofSplashes: 120 },
 ];
-const RAIN_DRAIN_RATE = 0.06;
+/* Weather model: two separate reservoirs instead of one wetness scalar.
+   - surfaceWet (0..1): how soaked the paving / roof surface is. Drizzle wets
+     it slowly; heavier rain soaks it faster; it dries slowly when rain eases.
+   - standingWater (0..2): water lying on the street. Rain pours in at a rate
+     set by the (smoothed) rain level; the ground drains it at a base
+     infiltration rate plus a head-dependent outflow. Drizzle never builds
+     standing water (~0.06), medium rain fills every puddle (~1.08), and heavy
+     rain floods the street with water surfaces well beyond them (~1.9).
+     Switching levels moves both states smoothly because they follow
+     exponential / ODE relaxation, never a direct assignment. */
+const RAIN_VISUAL_TAU = 2.2; // s, crossfade for drop count / opacity / speed
+const RAIN_DRY_TAU = 55; // s, surface drying time constant
+const WATER_INFLOW = 0.062; // standing water inflow per unit rain rate (1/s)
+const WATER_BASE_DRAIN = 0.008; // infiltration / gutter floor (1/s)
+const WATER_DRAIN = 0.05; // head-driven drain coefficient (1/s)
+const WATER_MAX = 2.0;
+const WATER_OVERFLOW_START = 1.05; // above this, puddles brim over and spread
+const WATER_OVERFLOW_FULL = 1.9;
 const RAIN_MAX = Math.max(...RAIN_LEVELS.map((l) => l.count));
 const rainGeo = new THREE.BufferGeometry();
 const rainPositions = new Float32Array(RAIN_MAX * 6);
@@ -433,24 +450,54 @@ let rainLevel = (() => {
   const q = Number.parseInt(params.get('rain') ?? '1', 10);
   return Number.isFinite(q) ? clamp(q, 0, RAIN_LEVELS.length - 1) : 1;
 })();
-// Street water is a small reservoir: it starts nearly dry and fills over time.
-// Heavier rain fills it faster and to a higher level. When the rain eases the
-// water drains back down to the new, lower capacity instead of vanishing.
-let rainWetness = 0.12;
+// Both the visual rain and the ground response are smoothed. rainLevel is the
+// selected target; rainMix follows it continuously (0 = drizzle, 2 = downpour)
+// so switching never snaps drops, splashes or the road state.
+let rainMix = rainLevel;
+let surfaceWet = 0.08;
+let standingWater = 0;
+
+function rainProfileAt(mix) {
+  const m = clamp(mix, 0, RAIN_LEVELS.length - 1);
+  const i = Math.min(Math.floor(m), RAIN_LEVELS.length - 2);
+  const t = m - i;
+  const a = RAIN_LEVELS[i];
+  const b = RAIN_LEVELS[i + 1];
+  const lerp = (key) => a[key] + (b[key] - a[key]) * t;
+  const rainRate = lerp('rainRate');
+  return {
+    count: lerp('count'),
+    opacity: lerp('opacity'),
+    speed: lerp('speed'),
+    rainRate,
+    wetTarget: lerp('wetTarget'),
+    wetTau: lerp('wetTau'),
+    eaveFlow: lerp('eaveFlow'),
+    roofSplashes: lerp('roofSplashes'),
+    waterEq: (rainRate * WATER_INFLOW - WATER_BASE_DRAIN) / WATER_DRAIN,
+  };
+}
 
 function applyRainLevel() {
   const level = RAIN_LEVELS[rainLevel];
-  rainGeo.setDrawRange(0, level.count * 2);
-  rainMaterial.opacity = level.opacity;
   rainLabel.textContent = level.name;
   btnRain.setAttribute('aria-label', `切换雨量（当前：${level.name}）`);
 }
 applyRainLevel();
 
-function cycleRain() {
-  rainLevel = (rainLevel + 1) % RAIN_LEVELS.length;
+function setRain(next) {
+  const index = Math.round(Number(next));
+  if (!Number.isFinite(index)) return false;
+  const clamped = clamp(index, 0, RAIN_LEVELS.length - 1);
+  if (clamped === rainLevel) return false;
+  rainLevel = clamped;
   applyRainLevel();
   applyRainSoundLevel();
+  return true;
+}
+
+function cycleRain() {
+  setRain((rainLevel + 1) % RAIN_LEVELS.length);
 }
 
 function resetRainDrop(d) {
@@ -460,9 +507,11 @@ function resetRainDrop(d) {
 }
 
 function updateRain(dt) {
-  const level = RAIN_LEVELS[rainLevel];
-  const active = level.count;
-  const speedScale = level.speed;
+  const profile = rainProfileAt(rainMix);
+  const active = Math.min(RAIN_MAX, Math.round(profile.count));
+  rainGeo.setDrawRange(0, active * 2);
+  rainMaterial.opacity = profile.opacity;
+  const speedScale = profile.speed;
   for (let i = 0; i < active; i++) {
     const d = drops[i];
     d.y -= d.speed * speedScale * dt;
@@ -710,25 +759,48 @@ rippleGroup.name = 'ripples';
 scene.add(rippleGroup);
 const ripples = [];
 let ripplesReady = false;
-const RIPPLE_MAX = 26;
+const RIPPLE_MAX = 44;
 
-function setupRipples(model) {
+/* Each puddle sits in a slightly different depression: shallow ones brim over
+   as soon as a little water collects, deeper ones need more. A puddle is only
+   visible once standingWater passes its start level, so drizzle leaves the
+   street wet but puddle-free, medium rain gradually fills every puddle, and a
+   downpour pushes past the overflow threshold so they spread into much larger
+   water surfaces. */
+const PUDDLE_FILL = {
+  puddle_6: { start: 0.14, span: 0.28 },
+  puddle_5: { start: 0.18, span: 0.3 },
+  puddle_4: { start: 0.24, span: 0.32 },
+  puddle_3: { start: 0.33, span: 0.34 },
+  puddle_2: { start: 0.42, span: 0.36 },
+  puddle_1: { start: 0.52, span: 0.38 },
+};
+const PUDDLE_FILL_DEFAULT = { start: 0.3, span: 0.35 };
+
+function smoothstep(edge0, edge1, x) {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function puddleFill(p, water = standingWater) {
+  return smoothstep(p.start, p.start + p.span, water);
+}
+
+function setupRipples() {
   const puddles = [];
   model.updateMatrixWorld(true);
-  model.traverse((o) => {
-    if (o.isMesh && /^puddle_/.test(o.name || '')) {
-      const box = new THREE.Box3().setFromObject(o);
-      if (!box.isEmpty()) {
-        puddles.push({
-          x: (box.min.x + box.max.x) * 0.5,
-          z: (box.min.z + box.max.z) * 0.5,
-          y: box.max.y + 0.006,
-          rx: (box.max.x - box.min.x) * 0.5,
-          rz: (box.max.z - box.min.z) * 0.5,
-        });
-      }
-    }
-  });
+  for (const rec of weather.puddles) {
+    const box = new THREE.Box3().setFromObject(rec.mesh);
+    if (box.isEmpty()) continue;
+    puddles.push({
+      rec,
+      x: (box.min.x + box.max.x) * 0.5,
+      z: (box.min.z + box.max.z) * 0.5,
+      y: box.max.y + 0.006,
+      rx: (box.max.x - box.min.x) * 0.5,
+      rz: (box.max.z - box.min.z) * 0.5,
+    });
+  }
   if (!puddles.length) return;
 
   const ringGeo = new THREE.RingGeometry(0.088, 0.102, 26);
@@ -746,7 +818,7 @@ function setupRipples(model) {
     mesh.renderOrder = 4;
     mesh.visible = false;
     rippleGroup.add(mesh);
-    const ripple = { mesh, material, t: 0, dur: 1.5, puddle: null };
+    const ripple = { mesh, material, t: 0, dur: 1.5, puddle: null, fill: 0 };
     resetRipple(ripple, puddles);
     ripple.t = Math.random() * ripple.dur;
     ripples.push(ripple);
@@ -757,9 +829,23 @@ function setupRipples(model) {
 function resetRipple(ripple, puddles) {
   if (!puddles) puddles = ripple.__puddles;
   ripple.__puddles = puddles;
-  const p = puddles[Math.floor(Math.random() * puddles.length)];
+  const eligible = [];
+  for (const p of puddles) {
+    const fill = puddleFill(p.rec);
+    if (fill > 0.22) eligible.push({ p, fill });
+  }
+  if (!eligible.length) {
+    ripple.puddle = null;
+    ripple.fill = 0;
+    ripple.mesh.visible = false;
+    return;
+  }
+  const pick = eligible[Math.floor(Math.random() * eligible.length)];
+  const p = pick.p;
   const angle = Math.random() * Math.PI * 2;
-  const rr = Math.sqrt(Math.random()) * 0.45 * puddleWetScale();
+  const rr = Math.sqrt(Math.random()) * 0.45 * (0.55 + 0.45 * pick.fill);
+  ripple.puddle = p;
+  ripple.fill = pick.fill;
   ripple.mesh.position.set(
     p.x + Math.cos(angle) * rr * p.rx,
     p.y,
@@ -771,8 +857,14 @@ function resetRipple(ripple, puddles) {
 
 function updateRipples(dt) {
   if (!ripplesReady) return;
-  const active = Math.min(ripples.length, Math.round(4 + 22 * rainWetness));
-  const scaleFactor = 0.7 + 0.3 * puddleWetScale();
+  const profile = rainProfileAt(rainMix);
+  const water = clamp(standingWater, 0, 1);
+  const overflow = smoothstep(WATER_OVERFLOW_START, WATER_OVERFLOW_FULL, standingWater);
+  // Ripples need both falling rain and water to land in. Medium rain fills the
+  // puddles (up to 26 ripples); a downpour adds another 18 across the flood.
+  const activity = clamp(profile.rainRate * (0.12 + 0.88 * water), 0, 1);
+  const active = Math.min(ripples.length, Math.round(2 + 24 * activity + 18 * overflow));
+  const opacityBase = 0.12 + 0.36 * water;
   for (let i = 0; i < ripples.length; i++) {
     const r = ripples[i];
     if (i >= active) {
@@ -780,12 +872,21 @@ function updateRipples(dt) {
       continue;
     }
     r.t += dt;
-    if (r.t >= r.dur) resetRipple(r);
+    if (r.t >= r.dur || !r.puddle) resetRipple(r);
+    if (!r.puddle) {
+      r.mesh.visible = false;
+      continue;
+    }
+    const fill = puddleFill(r.puddle.rec);
+    if (fill < 0.18) {
+      r.mesh.visible = false;
+      continue;
+    }
     const p = clamp(r.t / r.dur, 0, 1);
     const e = 1 - (1 - p) * (1 - p);
     r.mesh.visible = true;
-    r.mesh.scale.setScalar((0.32 + e * 2.05) * scaleFactor);
-    r.material.opacity = Math.sin(Math.PI * p) * (0.22 + 0.3 * rainWetness);
+    r.mesh.scale.setScalar((0.32 + e * 2.05) * (0.62 + 0.38 * fill) * (1 + 0.12 * overflow));
+    r.material.opacity = Math.sin(Math.PI * p) * opacityBase * (0.65 + 0.35 * fill);
   }
 }
 
@@ -801,7 +902,6 @@ const weather = {
   ready: false,
   groundMaterials: [],
   roofMaterials: [],
-  puddleMaterials: [],
   puddles: [],
 };
 const rainRoofZones = [];
@@ -830,10 +930,6 @@ const _weatherColor = new THREE.Color();
 const _splashColor = new THREE.Color(0.68, 0.82, 1.0);
 const _splashZero = new THREE.Matrix4().makeScale(0, 0, 0);
 
-function puddleWetScale() {
-  return 0.5 + 0.55 * rainWetness;
-}
-
 function roofSurfaceHeightAt(x, z) {
   let best = null;
   for (const zone of rainRoofZones) {
@@ -845,8 +941,8 @@ function roofSurfaceHeightAt(x, z) {
 }
 
 function currentEaveFlow() {
-  const level = RAIN_LEVELS[rainLevel];
-  return clamp(level.eaveFlow * (0.55 + 0.45 * rainWetness), 0, 1);
+  const profile = rainProfileAt(rainMix);
+  return clamp(profile.eaveFlow * (0.5 + 0.5 * surfaceWet), 0, 1);
 }
 
 function setupWeather(model) {
@@ -887,21 +983,37 @@ function setupWeather(model) {
     if (/^puddle_/.test(o.name || '')) puddleMeshes.push(o);
   });
 
-  const puddleMaterialSet = new Set();
   for (const mesh of puddleMeshes) {
     mesh.geometry.computeBoundingBox();
     const center = mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+    // Puddles share one source material in the GLB; clone it per mesh so each
+    // puddle can fill, darken and recede on its own threshold.
+    mesh.material = Array.isArray(mesh.material)
+      ? mesh.material.map((m) => (m ? m.clone() : m))
+      : mesh.material.clone();
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const fill = PUDDLE_FILL[mesh.name] || PUDDLE_FILL_DEFAULT;
     weather.puddles.push({
       mesh,
       basePos: mesh.position.clone(),
       baseScale: mesh.scale.clone(),
       baseQuat: mesh.quaternion.clone(),
       center,
+      start: fill.start,
+      span: fill.span,
+      materials: mats
+        .filter(Boolean)
+        .map((m) => ({
+          material: m,
+          color: m.color.clone(),
+          opacity: m.opacity,
+          roughness: m.roughness,
+          metalness: m.metalness,
+          envMapIntensity: m.envMapIntensity ?? 1,
+        })),
     });
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const m of mats) if (m) puddleMaterialSet.add(m);
+    mesh.visible = false;
   }
-  weather.puddleMaterials.push(...puddleMaterialSet);
 
   // Roof meshes share materials with interior fixtures, so give the wet roof
   // its own material instances before touching their roughness/color.
@@ -1156,21 +1268,46 @@ function spawnRoofSplash(prewarm = false) {
 }
 
 function updateWetness(dt) {
-  if (!weather.ready) return;
-  const level = RAIN_LEVELS[rainLevel];
-  if (rainWetness < level.capacity) {
-    rainWetness = Math.min(level.capacity, rainWetness + level.fillRate * dt);
-  } else if (rainWetness > level.capacity) {
-    rainWetness = Math.max(level.capacity, rainWetness - RAIN_DRAIN_RATE * dt);
+  const step = Math.max(0, dt);
+
+  // Smoothly chase the selected rain level so drops, splashes and the ground
+  // response ease into the new weather instead of snapping.
+  rainMix += (rainLevel - rainMix) * (1 - Math.exp(-step / RAIN_VISUAL_TAU));
+  if (Math.abs(rainLevel - rainMix) < 1e-4) rainMix = rainLevel;
+  const profile = rainProfileAt(rainMix);
+
+  // Surface wetness: exponential soak toward the current rain's target. Drizzle
+  // soaks slowly (35 s), a downpour soaks fast (7 s); when the rain eases the
+  // street dries on a slower 55 s constant so it stays damp for a while.
+  const wetTarget = profile.wetTarget;
+  const wetTau = wetTarget > surfaceWet ? profile.wetTau : RAIN_DRY_TAU;
+  surfaceWet += (wetTarget - surfaceWet) * (1 - Math.exp(-step / wetTau));
+
+  // Standing water: rain pours in at a rate set by the smoothed rain; the
+  // ground drains it through a base infiltration rate plus head-dependent
+  // outflow. Drizzle never builds a film (equilibrium ~0.06), medium rain
+  // brims every puddle (~1.08, the old downpour look), heavy rain floods the
+  // street and spreads the water surfaces well past them (~1.9).
+  if (step > 0) {
+    const inflow = profile.rainRate * WATER_INFLOW;
+    const outflow = WATER_BASE_DRAIN + WATER_DRAIN * standingWater;
+    standingWater = clamp(standingWater + (inflow - outflow) * step, 0, WATER_MAX);
   }
-  const w = rainWetness;
+
+  if (!weather.ready) return;
+  const w = surfaceWet;
+  const water = clamp(standingWater, 0, 1);
+  // Extra flooding that only a downpour reaches: medium rain settles at ~1.08
+  // (every puddle brim-full), heavy rain climbs to ~1.9 and spreads beyond.
+  const overflow = smoothstep(WATER_OVERFLOW_START, WATER_OVERFLOW_FULL, standingWater);
 
   for (const rec of weather.groundMaterials) {
     const m = rec.material;
-    m.roughness = rec.roughness * (1 - 0.5 * w);
-    m.color.copy(rec.color).multiplyScalar(1 - 0.3 * w);
-    m.metalness = rec.metalness + 0.06 * w;
-    m.envMapIntensity = rec.envMapIntensity + 1.6 * w;
+    const gloss = clamp(0.55 * w + 0.25 * water + 0.12 * overflow, 0, 0.9);
+    m.roughness = Math.max(0.05, rec.roughness * (1 - gloss));
+    m.color.copy(rec.color).multiplyScalar(1 - 0.32 * w - 0.1 * water - 0.06 * overflow);
+    m.metalness = rec.metalness + 0.06 * w + 0.1 * water + 0.05 * overflow;
+    m.envMapIntensity = rec.envMapIntensity + 1.6 * w + 1.2 * water + 0.6 * overflow;
   }
   for (const rec of weather.roofMaterials) {
     const m = rec.material;
@@ -1179,24 +1316,35 @@ function updateWetness(dt) {
     m.metalness = rec.metalness + 0.04 * w;
     m.envMapIntensity = rec.envMapIntensity + w;
   }
-  for (const m of weather.puddleMaterials) {
-    m.opacity = 0.18 + 0.55 * w;
-    m.envMapIntensity = 1 + 0.9 * w;
-  }
 
-  const scale = puddleWetScale();
+  // Puddles only appear once standing water passes their own threshold, then
+  // grow, deepen and turn more mirror-like as the street holds more water.
+  // Above the overflow threshold (heavy rain only) they keep spreading well
+  // past their normal size, so a downpour shows much larger water surfaces.
   for (const p of weather.puddles) {
-    p.mesh.scale.copy(p.baseScale).multiplyScalar(scale);
+    const fill = puddleFill(p);
+    const visible = fill > 0.015;
+    p.mesh.visible = visible;
+    if (!visible) continue;
+    const grow = fill * (0.8 + 0.55 * fill) * (1 + 0.55 * overflow);
+    p.mesh.scale.copy(p.baseScale).multiplyScalar(grow);
     _weatherV1.copy(p.center).multiply(p.baseScale);
     _weatherV2.copy(p.center).multiply(p.mesh.scale);
     _weatherV1.sub(_weatherV2).applyQuaternion(p.baseQuat);
     p.mesh.position.copy(p.basePos).add(_weatherV1);
+    for (const rec of p.materials) {
+      const m = rec.material;
+      m.opacity = clamp(rec.opacity * fill * (0.55 + 0.75 * water) + 0.12 * overflow * fill, 0, 0.95);
+      m.roughness = Math.max(0.02, rec.roughness * (1 - 0.35 * fill) * (1 - 0.2 * overflow));
+      m.metalness = rec.metalness + 0.15 * water + 0.08 * overflow;
+      m.envMapIntensity = rec.envMapIntensity + 0.5 * fill + 0.9 * water + 0.8 * overflow;
+    }
   }
 }
 
 function updateRoofSplashes(dt) {
   if (!roofSplashMesh || !rainRoofSamples.length) return;
-  roofSplashAccumulator += dt * RAIN_LEVELS[rainLevel].roofSplashes;
+  roofSplashAccumulator += dt * rainProfileAt(rainMix).roofSplashes;
   while (roofSplashAccumulator >= 1) {
     roofSplashAccumulator -= 1;
     spawnRoofSplash();
@@ -1446,8 +1594,8 @@ loader.load(
     );
 
     scene.add(model);
-    setupRipples(model);
     setupWeather(model);
+    setupRipples();
     prepareAssembly();
     setupDoor();
     crispShop = createSquishyShop({
@@ -1458,6 +1606,17 @@ loader.load(
       body,
       isWalking: () => walk.active,
       onExitWalk: () => leaveWalk(),
+      // Picking a product up releases the look lock so the real cursor can
+      // press an exact spot on it; putting it down locks the look again.
+      setLookLock: (on) => {
+        if (!walk.active) return;
+        if (on) {
+          requestLookLock();
+        } else {
+          walk.locked = false;
+          if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+        }
+      },
     });
     for (const box of crispShop.colliders) WALK_COLLIDERS.push(box);
     btnWalk.disabled = false;
@@ -2255,8 +2414,12 @@ window.__diorama = {
       view: viewButtons.find((b) => b.classList.contains('is-active'))?.dataset.view ?? null,
       autoRotate: controls.autoRotate,
       rain: RAIN_LEVELS[rainLevel].name,
-      wetness: Number(rainWetness.toFixed(3)),
-      wetnessCap: RAIN_LEVELS[rainLevel].capacity,
+      rainMix: Number(rainMix.toFixed(3)),
+      wetness: Number(surfaceWet.toFixed(3)),
+      wetnessCap: Number(rainProfileAt(rainMix).wetTarget.toFixed(3)),
+      water: Number(standingWater.toFixed(3)),
+      waterEq: Number(rainProfileAt(rainMix).waterEq.toFixed(3)),
+      puddles: weather.puddles.map((p) => Number(puddleFill(p).toFixed(2))),
       roofSplashes: roofSplashActive,
       eaveDrips: eaveActive,
       eaveFlow: Number(eaveFlow.toFixed(2)),
@@ -2282,6 +2445,7 @@ window.__diorama = {
   setView,
   setAutoRotate,
   cycleRain,
+  setRain,
   advanceRain(seconds) {
     let left = clamp(Number(seconds) || 0, 0, 600);
     while (left > 0) {

@@ -1,9 +1,11 @@
 /* ==========================================================================
    HOSHI MART · CRISP LAB — squishy-shop.js
    Turns the shop shelves into a walk-in "crispy squishy" counter:
-   pick a little fruit / veggie / dessert / drink off the shelf, hold to
-   charge, release to crack the crisp shell, then put it back or drop the
-   broken core into the recycling bin by the door.
+   pick a little fruit / veggie / dessert / drink off the shelf, press the
+   exact spot you want to crack, hold to charge and release; the crisp shell
+   tears open locally, flakes peel off and the soft filling swells through
+   the holes (and gives when kneaded), then put it back or drop the broken
+   core into the recycling bin by the door.
    ========================================================================== */
 
 import * as THREE from 'three';
@@ -15,7 +17,7 @@ const COMBO_WINDOW = 2600; // ms
 const CHARGE_MS = 900;
 const CRIT_FROM = 0.58; // 0.58–0.82 of the charge = crisp timing window
 const CRIT_TO = 0.82;
-const MIN_HOLD = 0.12;
+const MIN_HOLD = 0.045; // a quick tap still chips the exact pressed spot
 const byId = new Map(PRODUCTS.map((p) => [p.id, p]));
 const SERIF = '"Songti SC", "STSong", "Noto Serif SC", Georgia, serif';
 const SANS = '"Avenir Next Condensed", "Avenir Next", "Helvetica Neue", "PingFang SC", sans-serif';
@@ -191,23 +193,35 @@ function playUi() {
   ping(a, { dur: 0.06, freq: 520, freq2: 700, vol: 0.028, type: 'triangle' });
 }
 
-function playCrunch(strength = 1, crit = false) {
+function playCrunch(strength = 1, crit = false, cat = 'fruit') {
   const a = unlockAudio();
   if (!a) return;
+  const high = cat === 'chill' ? 1.22 : cat === 'sweet' ? 0.9 : 1;
   noiseBurst(a, {
-    dur: 0.11 + Math.random() * 0.05,
-    vol: 0.21 * strength,
-    freq: 1300 + Math.random() * 850,
+    dur: 0.085 + Math.random() * 0.05,
+    vol: 0.22 * strength,
+    freq: (1250 + Math.random() * 800) * high,
     q: 0.72,
     rate: 1.25 + Math.random() * 0.35,
   });
   noiseBurst(a, {
-    when: 0.017, dur: 0.08, vol: 0.11 * strength,
-    freq: 2800 + Math.random() * 1100, q: 0.88, rate: 1.45,
+    when: 0.015, dur: 0.07, vol: 0.12 * strength,
+    freq: (2700 + Math.random() * 1100) * high, q: 0.9, rate: 1.45,
   });
-  ping(a, { dur: 0.1, freq: 126, freq2: 52, vol: 0.11 * strength, type: 'sine' });
+  // shell pieces letting go a beat after the first snap
+  const ticks = 2 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < ticks; i++) {
+    noiseBurst(a, {
+      when: 0.04 + i * (0.028 + Math.random() * 0.026),
+      dur: 0.032 + Math.random() * 0.03,
+      vol: Math.max(0.025, 0.09 - i * 0.02) * strength,
+      freq: (2100 + Math.random() * 1500) * high, q: 1.1, rate: 1.5 + Math.random() * 0.4,
+    });
+  }
+  const bodyFreq = cat === 'chill' ? 205 : cat === 'sweet' ? 112 : 146;
+  ping(a, { dur: 0.1, freq: bodyFreq, freq2: bodyFreq * 0.42, vol: 0.09 * strength, type: 'sine' });
   if (crit) {
-    noiseBurst(a, { dur: 0.22, vol: 0.2, freq: 3800, q: 1.3, rate: 1.6 });
+    noiseBurst(a, { dur: 0.22, vol: 0.2, freq: 3800 * high, q: 1.3, rate: 1.6 });
     ping(a, { dur: 0.11, freq: 1180, freq2: 1620, vol: 0.045, type: 'triangle' });
   }
 }
@@ -227,11 +241,13 @@ function playBreak() {
   ping(a, { when: 0.04, dur: 0.15, freq: 1650, freq2: 680, vol: 0.035, type: 'triangle' });
 }
 
-function playSquish() {
+function playSquish(kind = 'cream', strength = 1) {
   const a = unlockAudio();
   if (!a) return;
-  ping(a, { dur: 0.16, freq: 165, freq2: 78, vol: 0.075, type: 'sine' });
-  noiseBurst(a, { dur: 0.1, vol: 0.05, freq: 520, q: 0.5, type: 'lowpass', rate: 0.7 });
+  const wet = kind === 'juice' || kind === 'jam' || kind === 'milk';
+  ping(a, { dur: 0.19, freq: wet ? 210 : 148, freq2: wet ? 74 : 58, vol: 0.065 * strength, type: 'sine' });
+  noiseBurst(a, { dur: 0.16, vol: 0.045 * strength, freq: wet ? 740 : 390, q: 0.6, type: 'lowpass', rate: wet ? 1.1 : 0.55 });
+  if (kind === 'fizz') noiseBurst(a, { when: 0.03, dur: 0.24, vol: 0.045, freq: 3200, q: 0.45, rate: 1.7 });
 }
 
 function vibrate(pattern) {
@@ -270,8 +286,15 @@ export function createSquishyShop({
   body,
   isWalking,
   onExitWalk,
+  setLookLock: applyLookLock,
 }) {
   if (!model) throw new Error('createSquishyShop needs the loaded model');
+
+  // While a product is in hand the pointer is released so its exact pressed
+  // spot can be clicked; on put-back / discard the viewer re-locks the look.
+  const setLookLock = (on) => {
+    if (typeof applyLookLock === 'function') applyLookLock(!!on);
+  };
 
   /* ---------- DOM handles ---------- */
   const $ = (id) => document.getElementById(id);
@@ -527,8 +550,6 @@ export function createSquishyShop({
       state: 'intact',
       crisp: 100,
       hits: 0,
-      cracks: null,
-      crackLocal: null,
       rebound: null,
       breakAnim: null,
       homePos: new THREE.Vector3(x, y, z),
@@ -620,38 +641,61 @@ export function createSquishyShop({
     chill: flatMat('#e6f3ef', { rough: 0.6 }),
   };
   const crumbGeo = new THREE.TetrahedronGeometry(1, 0);
+  const flakeGeo = new THREE.OctahedronGeometry(1, 0);
   const crumbPool = [];
-  for (let i = 0; i < 40; i++) {
-    const m = new THREE.Mesh(crumbGeo, crumbMats.fruit);
+  for (let i = 0; i < 84; i++) {
+    const flake = i % 3 === 2;
+    const m = new THREE.Mesh(flake ? flakeGeo : crumbGeo, crumbMats.fruit);
     m.visible = false;
     m.castShadow = false;
     m.receiveShadow = false;
     scene.add(m);
     crumbPool.push({
-      mesh: m, vel: new THREE.Vector3(), life: 0, age: 0, size: 0.01, spin: 0,
+      mesh: m, flake, vel: new THREE.Vector3(), life: 0, age: 0, size: 0.01, spin: 0,
       aspect: new THREE.Vector3(1, 1, 1),
     });
   }
   let crumbNext = 0;
 
-  function spawnCrumbs(point, count, category = 'fruit', palette = null) {
+  /* `opt.normal` throws the chips off the torn skin instead of an omni burst;
+     the pool mixes chunky crumbs with flat octahedral flakes so a local tear
+     reads as pieces of shell peeling away. */
+  function spawnCrumbs(point, count, category = 'fruit', palette = null, opt = {}) {
+    const spread = opt.spread ?? 0.06;
+    const energy = opt.energy ?? 1;
+    const sizeMul = opt.sizeMul ?? 1;
+    const normal = opt.normal || null;
     for (let i = 0; i < count; i++) {
       const c = crumbPool[crumbNext++ % crumbPool.length];
       c.mesh.material = palette
-        ? flatMat(palette[i % palette.length], { rough: 0.62 })
+        ? flatMat(palette[i % palette.length], { rough: c.flake ? 0.42 : 0.62 })
         : crumbMats[category] || crumbMats.fruit;
       c.mesh.position.copy(point);
-      c.mesh.position.x += (Math.random() - 0.5) * 0.06;
-      c.mesh.position.y += (Math.random() - 0.5) * 0.04;
-      c.mesh.position.z += (Math.random() - 0.5) * 0.06;
-      const a = Math.random() * Math.PI * 2;
-      const speed = 0.25 + Math.random() * 0.85;
-      c.vel.set(Math.cos(a) * speed, 0.45 + Math.random() * 0.9, Math.sin(a) * speed);
-      c.life = 0.48 + Math.random() * 0.38;
+      c.mesh.position.x += (Math.random() - 0.5) * spread;
+      c.mesh.position.y += (Math.random() - 0.5) * spread * 0.7;
+      c.mesh.position.z += (Math.random() - 0.5) * spread;
+      if (normal) {
+        const a = Math.random() * Math.PI * 2;
+        const lateral = (0.14 + Math.random() * 0.34) * energy;
+        const lift = (0.08 + Math.random() * 0.24) * energy;
+        c.vel.set(
+          Math.cos(a) * lateral + normal.x * (0.04 + Math.random() * 0.1) * energy,
+          Math.sin(a) * lateral * 0.55,
+          normal.z * (0.03 + Math.random() * 0.08) * energy,
+        );
+        c.vel.y += lift + Math.sin(a) * lateral * 0.4;
+        c.vel.x += normal.x * 0;
+      } else {
+        const a = Math.random() * Math.PI * 2;
+        const speed = (0.25 + Math.random() * 0.85) * energy;
+        c.vel.set(Math.cos(a) * speed, (0.45 + Math.random() * 0.9) * energy, Math.sin(a) * speed);
+      }
+      c.life = 0.55 + Math.random() * 0.4;
       c.age = 0;
-      c.size = 0.006 + Math.random() * 0.009;
-      c.spin = Math.random() * 4;
-      c.aspect.set(0.65 + Math.random() * 0.8, 0.55 + Math.random() * 0.65, 0.65 + Math.random() * 0.8);
+      c.size = (c.flake ? 0.0058 + Math.random() * 0.0052 : 0.004 + Math.random() * 0.0046) * sizeMul;
+      c.spin = Math.random() * 6;
+      if (c.flake) c.aspect.set(0.8 + Math.random() * 0.55, 0.2 + Math.random() * 0.14, 0.55 + Math.random() * 0.35);
+      else c.aspect.set(0.65 + Math.random() * 0.7, 0.55 + Math.random() * 0.55, 0.65 + Math.random() * 0.7);
       c.mesh.visible = true;
       c.mesh.scale.copy(c.aspect).multiplyScalar(c.size);
       c.mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
@@ -690,12 +734,12 @@ export function createSquishyShop({
   let liquidTotal = 0;
 
   const LIQUID_PHYSICS = {
-    juice: { gravity: -3.1, speed: [0.14, 0.52], up: [0.28, 0.9], size: [0.008, 0.016], life: [0.45, 0.8], stretch: [1.2, 1.65] },
-    jam: { gravity: -2.2, speed: [0.08, 0.34], up: [0.2, 0.62], size: [0.008, 0.017], life: [0.5, 0.86], stretch: [1.2, 1.55] },
-    cream: { gravity: -1.0, speed: [0.04, 0.22], up: [0.04, 0.3], size: [0.009, 0.019], life: [0.48, 0.88], stretch: [1.5, 2.2] },
-    custard: { gravity: -1.7, speed: [0.05, 0.26], up: [0.12, 0.42], size: [0.008, 0.017], life: [0.48, 0.84], stretch: [1.4, 2.0] },
-    milk: { gravity: -2.5, speed: [0.08, 0.32], up: [0.2, 0.6], size: [0.007, 0.015], life: [0.4, 0.78], stretch: [1.2, 1.7] },
-    fizz: { gravity: -2.8, speed: [0.1, 0.45], up: [0.25, 0.82], size: [0.006, 0.014], life: [0.42, 0.82], stretch: [1.05, 1.45] },
+    juice: { gravity: -3.1, speed: [0.12, 0.42], up: [0.22, 0.72], size: [0.0055, 0.011], life: [0.4, 0.68], stretch: [1.15, 1.5] },
+    jam: { gravity: -2.2, speed: [0.07, 0.28], up: [0.16, 0.5], size: [0.0055, 0.0115], life: [0.44, 0.72], stretch: [1.15, 1.42] },
+    cream: { gravity: -1.0, speed: [0.035, 0.18], up: [0.03, 0.24], size: [0.006, 0.0125], life: [0.42, 0.72], stretch: [1.35, 1.9] },
+    custard: { gravity: -1.7, speed: [0.045, 0.22], up: [0.1, 0.34], size: [0.0055, 0.0115], life: [0.42, 0.7], stretch: [1.3, 1.75] },
+    milk: { gravity: -2.5, speed: [0.07, 0.27], up: [0.16, 0.48], size: [0.005, 0.0105], life: [0.36, 0.66], stretch: [1.15, 1.5] },
+    fizz: { gravity: -2.8, speed: [0.09, 0.38], up: [0.2, 0.66], size: [0.0045, 0.0095], life: [0.38, 0.7], stretch: [1.05, 1.35] },
   };
   const FALLBACK_FX = { kind: 'juice', color: '#ffd2bb', light: '#fff0e6', label: '汁水' };
 
@@ -707,7 +751,7 @@ export function createSquishyShop({
     const a = Math.random() * TAU;
     let speed = cfg.speed[0] + Math.random() * (cfg.speed[1] - cfg.speed[0]);
     let up = cfg.up[0] + Math.random() * (cfg.up[1] - cfg.up[0]);
-    if (mode === 'hit') { speed *= 0.72; up *= 0.8; }
+    if (mode === 'hit') { speed *= 0.62; up *= 0.74; }
     else if (mode === 'knead') { speed *= 0.7; up *= 0.65; }
     else if (mode === 'leak') { speed *= 0.18; up = -0.03 - Math.random() * 0.12; }
     if (bubble) { speed *= 0.6; up = 0.16 + Math.random() * 0.5; }
@@ -787,78 +831,540 @@ export function createSquishyShop({
     }
   }
 
-  /* ---------- Crack decals ---------- */
-  const crackMat = new THREE.MeshBasicMaterial({
-    color: 0x26140d,
-    transparent: true,
-    opacity: 0.88,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const crackEdgeMat = new THREE.MeshBasicMaterial({
-    color: 0xfff3d6,
-    transparent: true,
-    opacity: 0.4,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
+  /* ---------- Localized shell tearing + soft filling body ----------
+     A press opens an irregular hole exactly where the product was pressed.
+     The hole is cut in the fragment shader (discard inside each tear disc),
+     so it stays round and ragged even on low-poly cylinders and lathes, and
+     the rest of the original product keeps rendering untouched.  The same
+     tear discs are mirrored in JS so a second press falls through the hole
+     onto the soft filling instead of hitting dead skin. */
+  const MAX_TEARS = 10;
+  const UP_AXIS = new THREE.Vector3(0, 1, 0);
+  const RIGHT_AXIS = new THREE.Vector3(1, 0, 0);
 
-  function addCracks(p, local) {
-    const m = measurements.get(p.id);
-    if (!p.cracks) {
-      p.cracks = new THREE.Group();
-      p.cracks.name = 'crisp_cracks';
-      p.root.add(p.cracks);
+  const tearRagged = (t, ang) => t.r * (
+    0.88 + 0.085 * Math.sin(ang * 5 + t.phase) + 0.055 * Math.sin(ang * 9 - t.phase * 1.3)
+    + 0.035 * Math.sin(ang * 15 + t.phase * 0.7)
+  );
+
+  function tangentBasis(n) {
+    const t = new THREE.Vector3();
+    if (Math.abs(n.y) < 0.9) t.crossVectors(n, UP_AXIS).normalize();
+    else t.crossVectors(n, RIGHT_AXIS).normalize();
+    const b = new THREE.Vector3().crossVectors(n, t);
+    return { t, b };
+  }
+
+  function insideTears(tears, local) {
+    for (const t of tears) {
+      const dx = local.x - t.p.x, dy = local.y - t.p.y, dz = local.z - t.p.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d > t.r * 1.05) continue;
+      const ang = Math.atan2(
+        dx * t.b.x + dy * t.b.y + dz * t.b.z,
+        dx * t.t.x + dy * t.t.y + dz * t.t.z,
+      );
+      if (d < tearRagged(t, ang)) return true;
     }
-    while (p.cracks.children.length) {
-      const old = p.cracks.children.pop();
-      if (old.geometry) old.geometry.dispose();
-    }
-    const centre = local || m.center;
-    const count = Math.min(3 + p.hits * 2, 11);
-    const minSide = Math.min(m.size.x, m.size.y, m.size.z);
-    const baseZ = centre.z + 0.004;
-    // deterministic-ish scatter from the hit position (fingerprint of the fall)
-    let seed = p.index * 97 + p.hits * 13 + 7;
-    const rnd = () => {
-      seed = (seed * 16807 + 11) % 2147483647;
-      return (seed % 10000) / 10000;
-    };
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + (rnd() - 0.5) * 0.7;
-      const len = minSide * (0.24 + rnd() * 0.5);
-      let x = centre.x;
-      let y = centre.y;
-      let ang = a;
-      const segs = 3;
-      for (let s = 0; s < segs; s++) {
-        ang += (rnd() - 0.5) * 0.8;
-        const step = len / segs;
-        const nx = x + Math.cos(ang) * step;
-        const ny = y + Math.sin(ang) * step;
-        const mx = (x + nx) / 2;
-        const my = (y + ny) / 2;
-        const quad = new THREE.Mesh(
-          new THREE.PlaneGeometry(Math.hypot(nx - x, ny - y), s === 0 ? 0.0035 : 0.0026),
-          crackMat,
-        );
-        quad.position.set(mx, my, baseZ + s * 0.0003);
-        quad.rotation.z = Math.atan2(ny - y, nx - x);
-        p.cracks.add(quad);
-        // A hair-thin bright edge makes the dark fissure read as a split
-        // through a crisp skin instead of a drawn-on black line.
-        const edge = new THREE.Mesh(
-          new THREE.PlaneGeometry(Math.hypot(nx - x, ny - y), 0.0009),
-          crackEdgeMat,
-        );
-        edge.position.set(mx, my - 0.0008, baseZ + s * 0.0003 + 0.0005);
-        edge.rotation.z = quad.rotation.z;
-        p.cracks.add(edge);
-        x = nx;
-        y = ny;
+    return false;
+  }
+
+  function pushTearUniform(p) {
+    const uni = p.tearUni;
+    if (!uni) return;
+    uni.uTearCount.value = p.tears.length;
+    for (let i = 0; i < MAX_TEARS; i++) {
+      const t = p.tears[i];
+      if (t) {
+        uni.uTearDisc.value[i].set(t.p.x, t.p.y, t.p.z, t.r);
+        uni.uTearAxis.value[i].set(t.n.x, t.n.y, t.n.z, t.phase);
+      } else {
+        uni.uTearDisc.value[i].set(0, 0, 0, 0);
+        uni.uTearAxis.value[i].set(0, 0, 1, 0);
       }
     }
-    p.cracks.visible = true;
+  }
+
+  /* Clone the shell materials for one placement and inject the tear cut.
+     All clones of a placement share one uniform block, so each product on the
+     shelf keeps its own holes without touching the shared template. */
+  function ensureTearUniforms(p) {
+    if (p.tearUni) return p.tearUni;
+    const uni = {
+      uTearInv: { value: new THREE.Matrix4() },
+      uTearDisc: { value: Array.from({ length: MAX_TEARS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+      uTearAxis: { value: Array.from({ length: MAX_TEARS }, () => new THREE.Vector4(0, 0, 1, 0)) },
+      uTearCount: { value: 0 },
+    };
+    const clones = new Map();
+    const restore = [];
+    const maxDim = Math.max(...measurements.get(p.id).size.toArray());
+    const boxTmp = new THREE.Box3();
+    const sizeTmp = new THREE.Vector3();
+    const decoCentre = new THREE.Vector3();
+    p.root.updateWorldMatrix(true, true);
+    p.decor = [];
+    p.detached = [];
+    p.shell.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      // seeds, leaves, stems and crust pearls are decorations: they are never
+      // sliced by the tear shader; instead one falls off when a tear reaches it
+      boxTmp.setFromObject(o);
+      boxTmp.getSize(sizeTmp);
+      if (sizeTmp.length() < maxDim * 0.4) {
+        boxTmp.getCenter(decoCentre).applyMatrix4(uni.uTearInv.value);
+        p.decor.push({ mesh: o, p: decoCentre.clone(), r: sizeTmp.length() * 0.5 });
+        return;
+      }
+      const key = `${o.material.uuid}|big`;
+      let mat = clones.get(key);
+      if (!mat) {
+        restore.push({ mesh: o, material: o.material });
+        mat = o.material.clone();
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uTearInv = uni.uTearInv;
+          shader.uniforms.uTearDisc = uni.uTearDisc;
+          shader.uniforms.uTearAxis = uni.uTearAxis;
+          shader.uniforms.uTearCount = uni.uTearCount;
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vTearWorld;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTearWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+varying vec3 vTearWorld;
+uniform mat4 uTearInv;
+uniform vec4 uTearDisc[${MAX_TEARS}];
+uniform vec4 uTearAxis[${MAX_TEARS}];
+uniform int uTearCount;`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // pale inner crisp layer showing in a thin band around every tear
+  vec3 rp = (uTearInv * vec4(vTearWorld, 1.0)).xyz;
+  float rim = 0.0;
+  for (int i = 0; i < ${MAX_TEARS}; i++) {
+    if (i >= uTearCount) break;
+    vec4 disc = uTearDisc[i];
+    vec3 rel = rp - disc.xyz;
+    if (dot(rel, rel) > disc.w * disc.w * 1.6) continue;
+    vec3 nrm = normalize(uTearAxis[i].xyz);
+    vec3 tng = abs(nrm.y) < 0.9 ? normalize(cross(nrm, vec3(0.0, 1.0, 0.0))) : normalize(cross(nrm, vec3(1.0, 0.0, 0.0)));
+    vec3 bin = cross(nrm, tng);
+    float ang = atan(dot(rel, bin), dot(rel, tng) + 1e-5);
+    float ph = uTearAxis[i].w;
+    float rr = disc.w * (0.88 + 0.085 * sin(ang * 5.0 + ph) + 0.055 * sin(ang * 9.0 - ph * 1.3) + 0.035 * sin(ang * 15.0 + ph * 0.7));
+    float d = length(rel);
+    rim = max(rim, 1.0 - smoothstep(rr, rr + 0.0052, d));
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.945, 0.85), rim * 0.86);
+}`)
+            .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+{
+  vec3 tp = (uTearInv * vec4(vTearWorld, 1.0)).xyz;
+  for (int i = 0; i < ${MAX_TEARS}; i++) {
+    if (i >= uTearCount) break;
+    vec4 disc = uTearDisc[i];
+    vec3 rel = tp - disc.xyz;
+    if (dot(rel, rel) > disc.w * disc.w * 1.15) continue;
+    vec3 nrm = normalize(uTearAxis[i].xyz);
+    vec3 tng = abs(nrm.y) < 0.9 ? normalize(cross(nrm, vec3(0.0, 1.0, 0.0))) : normalize(cross(nrm, vec3(1.0, 0.0, 0.0)));
+    vec3 bin = cross(nrm, tng);
+    float ang = atan(dot(rel, bin), dot(rel, tng) + 1e-5);
+    float ph = uTearAxis[i].w;
+    float rr = disc.w * (0.88 + 0.085 * sin(ang * 5.0 + ph) + 0.055 * sin(ang * 9.0 - ph * 1.3) + 0.035 * sin(ang * 15.0 + ph * 0.7));
+    if (length(rel) < rr) discard;
+  }
+}`);
+        };
+        mat.customProgramCacheKey = () => 'crisp-tear-v1';
+        mat.needsUpdate = true;
+        clones.set(key, mat);
+      }
+      o.material = mat;
+    });
+    p.tearUni = uni;
+    p.tearMats = [...clones.values()];
+    p.tearRestore = restore;
+    p.root.updateWorldMatrix(true, true);
+    uni.uTearInv.value.copy(p.root.matrixWorld).invert();
+    return uni;
+  }
+
+  /* Surface area of the shell (root-local units) so a tear can be measured as
+     a share of the whole skin regardless of product size. */
+  const surfaceAreaCache = new Map();
+  function shellAreaOf(p) {
+    const cached = surfaceAreaCache.get(p.id);
+    if (cached !== undefined) return cached;
+    p.root.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(p.root.matrixWorld).invert();
+    const mat = new THREE.Matrix4();
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+    let total = 0;
+    p.shell.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      const pos = o.geometry.getAttribute('position');
+      if (!pos) return;
+      mat.multiplyMatrices(inv, o.matrixWorld);
+      const idx = o.geometry.index;
+      const count = idx ? idx.count : pos.count;
+      for (let k = 0; k + 2 < count; k += 3) {
+        a.fromBufferAttribute(pos, idx ? idx.getX(k) : k).applyMatrix4(mat);
+        b.fromBufferAttribute(pos, idx ? idx.getX(k + 1) : k + 1).applyMatrix4(mat);
+        c.fromBufferAttribute(pos, idx ? idx.getX(k + 2) : k + 2).applyMatrix4(mat);
+        ab.subVectors(b, a);
+        ac.subVectors(c, a);
+        total += ab.cross(ac).length() * 0.5;
+      }
+    });
+    surfaceAreaCache.set(p.id, total);
+    return total;
+  }
+
+  /* ---------- Soft filling body (local bulge through tears + kneading dent) */
+  const softBodies = new WeakMap();
+
+  function ensureSoftBody(p) {
+    const had = softBodies.get(p);
+    if (had) return had;
+    p.root.updateWorldMatrix(true, true);
+    const rootInv = new THREE.Matrix4().copy(p.root.matrixWorld).invert();
+    if (!p.coreBox) {
+      // measured through rootInv × mesh so the boxes are pose independent
+      // (a press lands while the product is still squashed by the charge)
+      const sbBox = new THREE.Box3();
+      const cbBox = new THREE.Box3();
+      const m4 = new THREE.Matrix4();
+      const gb = new THREE.Box3();
+      const collect = (group, target) => {
+        group.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          m4.multiplyMatrices(rootInv, o.matrixWorld);
+          gb.copy(o.geometry.boundingBox).applyMatrix4(m4);
+          target.union(gb);
+        });
+      };
+      collect(p.shell, sbBox);
+      collect(p.core, cbBox);
+      const sc = sbBox.getCenter(new THREE.Vector3());
+      const cc = cbBox.getCenter(new THREE.Vector3());
+      const cs = cbBox.getSize(new THREE.Vector3());
+      p.coreBox = { half: cs.multiplyScalar(0.5), off: cc.sub(sc) };
+    }
+    const meshes = [];
+    p.core.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.getAttribute('position')) return;
+      const orig = o.geometry;
+      const geo = orig.clone();
+      o.geometry = geo;
+      const pos = geo.getAttribute('position');
+      const rel = new THREE.Matrix4().multiplyMatrices(rootInv, o.matrixWorld);
+      const invRel = rel.clone().invert();
+      const baseRoot = new Float32Array(pos.count * 3);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(rel);
+        baseRoot[i * 3] = v.x;
+        baseRoot[i * 3 + 1] = v.y;
+        baseRoot[i * 3 + 2] = v.z;
+      }
+      geo.computeBoundingSphere();
+      if (geo.boundingSphere) geo.boundingSphere.radius *= 1.35;
+      meshes.push({ mesh: o, orig, geo, pos, baseRoot, invRel, count: pos.count });
+    });
+    const sb = { meshes };
+    softBodies.set(p, sb);
+    return sb;
+  }
+
+  function applySoftField(p, now) {
+    const sb = softBodies.get(p);
+    if (!sb) return;
+    const k = p.knead;
+    const tears = p.bulges || [];
+    const kneadOn = !!k && (Math.abs(k.depth) > 2e-5 || Math.abs(k.vel) > 1e-4);
+    if (!tears.length && !kneadOn) return;
+    for (const b of tears) {
+      const age = (now - b.t0) / 1000;
+      b._g = age >= 0.8 ? 1 : Math.max(0, 1 - Math.exp(-age * 18) * Math.cos(age * 20));
+    }
+    for (const rec of sb.meshes) {
+      const arr = rec.pos.array;
+      const br = rec.baseRoot;
+      const ie = rec.invRel.elements;
+      for (let i = 0; i < rec.count; i++) {
+        const x = br[i * 3], y = br[i * 3 + 1], z = br[i * 3 + 2];
+        let dx = 0, dy = 0, dz = 0;
+        for (let j = 0; j < tears.length; j++) {
+          const b = tears[j];
+          const ex = x - b.p.x, ey = y - b.p.y, ez = z - b.p.z;
+          const d2 = ex * ex + ey * ey + ez * ez;
+          const s2 = b.sigma * b.sigma;
+          if (d2 > s2 * 7.5) continue;
+          const w = Math.exp(-d2 / (2 * s2)) * b.amp * b._g;
+          dx += b.n.x * w;
+          dy += b.n.y * w;
+          dz += b.n.z * w;
+        }
+        if (kneadOn) {
+          const ex = x - k.p.x, ey = y - k.p.y, ez = z - k.p.z;
+          const d2 = ex * ex + ey * ey + ez * ez;
+          const s2 = k.sigma * k.sigma;
+          if (d2 < s2 * 8) {
+            const w = Math.exp(-d2 / (2 * s2));
+            const push = k.depth * w;
+            dx -= k.n.x * push;
+            dy -= k.n.y * push;
+            dz -= k.n.z * push;
+            const along = ex * k.n.x + ey * k.n.y + ez * k.n.z;
+            const lip = k.depth * 0.62 * w / k.sigma;
+            dx += (ex - k.n.x * along) * lip;
+            dy += (ey - k.n.y * along) * lip;
+            dz += (ez - k.n.z * along) * lip;
+          }
+        }
+        const vx = x + dx, vy = y + dy, vz = z + dz;
+        arr[i * 3] = ie[0] * vx + ie[4] * vy + ie[8] * vz + ie[12];
+        arr[i * 3 + 1] = ie[1] * vx + ie[5] * vy + ie[9] * vz + ie[13];
+        arr[i * 3 + 2] = ie[2] * vx + ie[6] * vy + ie[10] * vz + ie[14];
+      }
+      rec.pos.needsUpdate = true;
+    }
+  }
+
+  function updateSoftBodies(dt, now) {
+    for (const p of placements) {
+      const k = p.knead;
+      if (!k && !(p.bulges && p.bulges.length)) continue;
+      if (k) {
+        const acc = (k.target - k.depth) * k.K - k.vel * k.C;
+        k.vel += acc * dt;
+        k.depth += k.vel * dt;
+        if (k.target === 0 && Math.abs(k.depth) < 0.0003 && Math.abs(k.vel) < 0.006) {
+          k.depth = 0;
+          k.vel = 0;
+        }
+      }
+      const growing = p.bulges && p.bulges.some((b) => now - b.t0 < 820);
+      if (k || growing) applySoftField(p, now);
+    }
+  }
+
+  function beginKnead(p, hit) {
+    const m = measurements.get(p.id);
+    const minSide = Math.min(m.size.x, m.size.y, m.size.z);
+    const local = hit ? hit.local.clone() : m.center.clone();
+    const n = hit && hit.normal ? hit.normal.clone().normalize() : new THREE.Vector3(0, 0, 1);
+    ensureSoftBody(p);
+    const sigma = minSide * 0.22;
+    if (!p.knead) {
+      p.knead = {
+        p: local, n, sigma, maxDepth: minSide * 0.26,
+        depth: 0, vel: 0, target: 0, K: 175, C: 11.5,
+      };
+    } else {
+      p.knead.p.copy(local);
+      p.knead.n.copy(n);
+      p.knead.sigma = sigma;
+      p.knead.maxDepth = minSide * 0.26;
+    }
+  }
+
+  /* ---------- Tears & hit probing ---------- */
+  const probeInv = new THREE.Matrix4();
+  const probeN = new THREE.Matrix3();
+  const probeV = new THREE.Vector3();
+
+  function probeHeld(p, rc) {
+    p.root.updateWorldMatrix(true, true);
+    probeInv.copy(p.root.matrixWorld).invert();
+    let best = null;
+    const shellHits = rc.intersectObject(p.shell, true);
+    for (const h of shellHits) {
+      if (!h.object.isMesh || !h.object.visible) continue;
+      const local = probeV.copy(h.point).applyMatrix4(probeInv).clone();
+      if (p.tears && p.tears.length && insideTears(p.tears, local)) continue;
+      let nrm;
+      if (h.face) {
+        probeN.getNormalMatrix(h.object.matrixWorld);
+        nrm = h.face.normal.clone().applyMatrix3(probeN).normalize().transformDirection(probeInv).normalize();
+      } else {
+        nrm = rc.ray.direction.clone().negate().transformDirection(probeInv).normalize();
+      }
+      best = { type: 'shell', local, normal: nrm, point: h.point.clone(), distance: h.distance };
+      break;
+    }
+    if (p.core.visible) {
+      const coreHits = rc.intersectObject(p.core, true);
+      for (const h of coreHits) {
+        if (!h.object.isMesh) continue;
+        if (best && best.distance <= h.distance) break;
+        const local = probeV.copy(h.point).applyMatrix4(probeInv).clone();
+        let nrm;
+        if (h.face) {
+          probeN.getNormalMatrix(h.object.matrixWorld);
+          nrm = h.face.normal.clone().applyMatrix3(probeN).normalize().transformDirection(probeInv).normalize();
+        } else {
+          nrm = new THREE.Vector3(0, 0, 1);
+        }
+        if (nrm.dot(rc.ray.direction) > 0) nrm.negate();
+        best = { type: 'core', local, normal: nrm, point: h.point.clone(), distance: h.distance };
+        break;
+      }
+    }
+    return best;
+  }
+
+  function defaultHeldHit(p) {
+    p.root.updateWorldMatrix(true, true);
+    const m = measurements.get(p.id);
+    const centre = m.center.clone().applyMatrix4(p.root.matrixWorld);
+    const dir = centre.sub(camera.position).normalize();
+    raycaster.set(camera.position, dir);
+    raycaster.far = REACH;
+    const hit = probeHeld(p, raycaster);
+    if (hit) return hit;
+    return { type: 'shell', local: m.center.clone(), normal: new THREE.Vector3(0, 0, 1), point: centre };
+  }
+
+  function nearestShellRim(p, local) {
+    if (!p.tears || !p.tears.length) return null;
+    let near = null, best = Infinity;
+    for (const t of p.tears) {
+      const d = t.p.distanceToSquared(local);
+      if (d < best) { best = d; near = t; }
+    }
+    const dx = local.x - near.p.x, dy = local.y - near.p.y, dz = local.z - near.p.z;
+    const along = dx * near.n.x + dy * near.n.y + dz * near.n.z;
+    const dir = new THREE.Vector3(dx - near.n.x * along, dy - near.n.y * along, dz - near.n.z * along);
+    if (dir.lengthSq() < 1e-9) dir.copy(near.t);
+    dir.normalize();
+    return {
+      p: near.p.clone().addScaledVector(dir, near.r * 1.16),
+      n: near.n.clone(),
+    };
+  }
+
+  /* Tall bottles, cans and carrots wrap a round tear all the way around the
+     body; flat tarts and doughnuts read badly when a tear reaches the fluted
+     rim. Both get a tighter cap, measured from the filling footprint. */
+  function tearLimit(p, m) {
+    const wide = Math.max(m.size.x, m.size.z);
+    const tall = m.size.y > 1.35 * wide;
+    const flat = !tall && m.size.y < 0.55 * wide;
+    const foot = Math.max(p.coreBox.half.x, p.coreBox.half.z);
+    return { tall, flat, radius: foot * (tall ? 0.45 : flat ? 0.58 : 0.8) };
+  }
+
+  function addLocalTear(p, local, normal, radius, now) {
+    ensureTearUniforms(p);
+    ensureSoftBody(p);
+    if (!p.tears) p.tears = [];
+    const n = normal.clone().normalize();
+    let T = null, deltaArea = 0;
+    if (p.tears.length >= MAX_TEARS) {
+      // list is full: grow the tear closest to this press instead of adding one
+      let best = Infinity;
+      for (const q of p.tears) {
+        const d = q.p.distanceToSquared(local);
+        if (d < best) { best = d; T = q; }
+      }
+      const r0 = T.r;
+      T.r = Math.min(r0 * 1.4, radius * 1.3);
+      deltaArea = Math.PI * (T.r * T.r - r0 * r0) * 0.9;
+    } else {
+      const { t, b } = tangentBasis(n);
+      T = { p: local.clone(), n, t, b, r: radius, phase: p.hits * 1.7 + p.index * 0.618 };
+      p.tears.push(T);
+      deltaArea = Math.PI * radius * radius * 0.9;
+    }
+    p.removedArea = (p.removedArea || 0) + Math.max(0, deltaArea);
+    pushTearUniform(p);
+
+    // seeds, leaves, stems and crust pearls inside the tear come off with it
+    if (p.decor) {
+      for (const d of p.decor) {
+        if (!d.mesh.visible) continue;
+        const dx = d.p.x - T.p.x, dy = d.p.y - T.p.y, dz = d.p.z - T.p.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist < T.r * 1.3 + d.r * 0.85) {
+          d.mesh.visible = false;
+          p.detached.push({ p: d.p.clone(), size: d.r });
+        }
+      }
+    }
+
+    // the soft filling swells up through the fresh hole
+    const m = measurements.get(p.id);
+    const half = p.coreBox.half, off = p.coreBox.off;
+    const gap = Math.max(0.004,
+      Math.abs(n.x) * (m.size.x * 0.5 - half.x)
+      + Math.abs(n.y) * (m.size.y * 0.5 - half.y)
+      + Math.abs(n.z) * (m.size.z * 0.5 - half.z)
+      - n.dot(off));
+    // keep the swelling local: the filling peeks out of the tear as a soft
+    // mound but must never balloon in front of the peel that is still intact
+    const sigma = Math.max(radius * 0.72, 0.01);
+    const amp = gap * 0.34;
+    if (!p.bulges) p.bulges = [];
+    p.bulges.push({ p: local.clone().addScaledVector(n, -gap), n, sigma, amp, t0: now });
+    if (p.bulges.length > 10) p.bulges.shift();
+    p.core.visible = true;
+    p.tearCount = (p.tearCount || 0) + 1;
+    p.lastTear = local.clone();
+    return T;
+  }
+
+  function updateCrackState(p) {
+    const area = shellAreaOf(p);
+    p.openedArea = clamp((p.removedArea || 0) / area, 0, 1);
+    const progress = clamp(p.progress || 0, 0, 1);
+    if (progress >= 0.999) {
+      p.crisp = 0;
+      p.state = 'broken';
+      return;
+    }
+    p.crisp = clamp(100 * (1 - progress), 1, 100);
+    p.state = !p.tears || p.tears.length === 0 ? 'intact'
+      : progress < 0.53 ? 'cracked'
+        : 'critical';
+  }
+
+  function disposeTears(p) {
+    if (p.tearRestore) {
+      for (const r of p.tearRestore) r.mesh.material = r.material;
+    }
+    p.tearRestore = null;
+    if (p.tearMats) {
+      for (const m of p.tearMats) m.dispose();
+      p.tearMats = null;
+    }
+    p.tearUni = null;
+    const sb = softBodies.get(p);
+    if (sb) {
+      for (const rec of sb.meshes) {
+        rec.mesh.geometry = rec.orig;
+        rec.geo.dispose();
+      }
+      softBodies.delete(p);
+    }
+    if (p.decor) {
+      for (const d of p.decor) d.mesh.visible = true;
+    }
+    p.decor = null;
+    p.detached = [];
+    p.progress = 0;
+    p.core.visible = false;
+    p.core.scale.setScalar(1);
+    p.tears = [];
+    p.bulges = [];
+    p.knead = null;
+    p.removedArea = 0;
+    p.openedArea = 0;
+    p.tearCount = 0;
+    p.lastTear = null;
+    p.coreBox = null;
   }
 
   /* ---------- State ---------- */
@@ -874,6 +1380,8 @@ export function createSquishyShop({
     toastUntil: 0,
     lastHoverAt: 0,
     pointerDrag: null,
+    aimNdc: new THREE.Vector2(0, 0),
+    heldHit: null,
   };
   let toastTimer = 0;
   let uiTimer = 0;
@@ -909,7 +1417,7 @@ export function createSquishyShop({
       el.name.textContent = '货架上的小东西';
       el.en.textContent = 'PICK · HOLD · RELEASE';
       el.spec.textContent = '24 款脆皮捏捏 · 全部可以捏';
-      el.note.textContent = '走近货架，对准一样东西，按左键把它拿起来。捏碎以后可以丢进门口的脆屑回收桶。';
+      el.note.textContent = '走近货架，对准一样东西，按左键把它拿起来。拿在手里点哪捏哪，壳会从指下的地方裂开；碎开后丢进门口的脆屑回收桶。';
       el.score.textContent = '—';
       el.cracks.textContent = '—';
       el.combo.textContent = '×0';
@@ -958,11 +1466,11 @@ export function createSquishyShop({
       if (state.aimBin) {
         el.hint.textContent = touch ? '按「丢掉」 · 投进脆屑回收桶' : '左键 · 丢进脆屑回收桶';
       } else if (held.state === 'broken') {
-        el.hint.textContent = touch ? '按住「揉一揉」 · 软乎乎' : '按住左键 · 揉一揉软心 · E 丢进回收桶';
+        el.hint.textContent = touch ? '点住软心按住揉 · 松手回弹' : '点住软心 · 按住揉一揉 · E 丢进回收桶';
       } else {
         el.hint.textContent = touch
-          ? '按住「捏」蓄力 · 松手开脆'
-          : '按住左键蓄力 · 松手捏碎 · E 放回';
+          ? '点住要捏的地方按住 · 松手开脆'
+          : '点住要捏的地方 · 松手开脆 · E 放回';
       }
       return;
     }
@@ -1016,31 +1524,56 @@ export function createSquishyShop({
   }
 
   /* ---------- Hover / aim ---------- */
-  function castAim() {
-    raycaster.setFromCamera(centreNdc, camera);
+  function aimIsLocked() {
+    return document.pointerLockElement === canvas;
+  }
+
+  function updateAimNdc(event) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+    state.aimNdc.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+  }
+
+  function castAim(ndc = null) {
+    const locked = aimIsLocked();
+    const useNdc = ndc || (state.held && !locked ? state.aimNdc : centreNdc);
+    raycaster.setFromCamera(useNdc, camera);
     raycaster.far = REACH;
+
+    if (state.held) {
+      const p = state.held;
+      state.heldHit = probeHeld(p, raycaster);
+      state.aimBin = false;
+      if (p.state === 'broken') {
+        // only finite filling may be thrown away, so the bin is aimed at
+        // while a broken piece is being carried
+        const toBin = tmpV.copy(binCenter).sub(camera.position);
+        const binDist = toBin.length();
+        if (binDist < 2.6 && toBin.dot(raycaster.ray.direction) > 0) {
+          if (!locked) {
+            state.aimBin = raycaster.ray.distanceToPoint(binCenter) < 0.25;
+          } else {
+            const dot = raycaster.ray.direction.dot(toBin.clone().normalize());
+            state.aimBin = raycaster.ray.distanceToPoint(binCenter) < 0.23 || dot > 0.965;
+          }
+        }
+      }
+      state.hovered = null;
+      return;
+    }
 
     const toBin = tmpV.copy(binCenter).sub(camera.position);
     const binDist = toBin.length();
     let aimBin = false;
     if (binDist < 2.6 && toBin.dot(raycaster.ray.direction) > 0) {
       aimBin = raycaster.ray.distanceToPoint(binCenter) < 0.23;
-    } else if (state.held) {
-      // When holding something, a generous angular aim at the bin reads better
-      // than the hard 0.2 m radius, since the held item fills the view center.
-      const d = raycaster.ray.direction;
-      const dot = d.dot(toBin.clone().normalize());
-      if (dot > 0.965 && binDist < 2.6) aimBin = true;
     }
     state.aimBin = aimBin;
 
-    if (state.held) {
-      // Only an already-broken core may be thrown away. While the crisp shell
-      // is still intact, looking at the bin must not offer the "throw" action.
-      if (state.held.state !== 'broken') state.aimBin = false;
-      state.hovered = null;
-      return;
-    }
     const hits = raycaster.intersectObjects(pickRoots, true);
     let found = null;
     for (const h of hits) {
@@ -1054,6 +1587,28 @@ export function createSquishyShop({
     }
     state.hovered = found ? found.p : null;
     state.hoverLocal = found ? found.local : null;
+  }
+
+  /* Ray from the active cursor (or the camera-facing front of the product in
+     locked mode) onto the held item: shell skin first, soft filling through
+     any existing hole. */
+  function pressAtCurrentAim() {
+    const p = state.held;
+    if (!p) return null;
+    p.root.updateWorldMatrix(true, true);
+    const ndc = aimIsLocked() ? centreNdc : state.aimNdc;
+    raycaster.setFromCamera(ndc, camera);
+    raycaster.far = REACH;
+    return probeHeld(p, raycaster) || defaultHeldHit(p);
+  }
+
+  function pressHitAtCursor() {
+    const p = state.held;
+    if (!p) return null;
+    p.root.updateWorldMatrix(true, true);
+    raycaster.setFromCamera(state.aimNdc, camera);
+    raycaster.far = REACH;
+    return probeHeld(p, raycaster);
   }
 
   /* ---------- Pick up / put back / discard ---------- */
@@ -1079,7 +1634,6 @@ export function createSquishyShop({
     if (!p || state.held || !isWalking()) return false;
     state.held = p;
     p.mode = 'held';
-    p.crackLocal = state.hoverLocal ? state.hoverLocal.clone() : null;
     p.heldScale = heldScaleFor(p);
     p.rebound = null;
     p.breakAnim = null;
@@ -1094,6 +1648,9 @@ export function createSquishyShop({
     p.root.updateWorldMatrix(true, false);
     state.hovered = null;
     state.charging = null;
+    state.heldHit = null;
+    state.aimNdc.set(0, 0);
+    setLookLock(false);
     unlockAudio();
     playUi();
     updateCounters();
@@ -1122,11 +1679,17 @@ export function createSquishyShop({
     p.root.position.copy(p.homePos);
     p.root.quaternion.copy(p.homeQuat);
     p.root.scale.setScalar(1);
-    p.root.updateWorldMatrix(true, false);
+    p.root.updateWorldMatrix(true, true);
+    if (p.tearUni) {
+      applySoftField(p, nowMs());
+      p.tearUni.uTearInv.value.copy(p.root.matrixWorld).invert();
+    }
     p.mode = 'shelf';
     state.held = null;
     state.hovered = null;
     state.aimBin = false;
+    state.heldHit = null;
+    setLookLock(true);
     playUi();
     refreshUI();
     return true;
@@ -1166,6 +1729,9 @@ export function createSquishyShop({
     state.held = null;
     state.hovered = null;
     state.aimBin = false;
+    state.heldHit = null;
+    if (p.knead) p.knead.target = 0;
+    setLookLock(true);
     unlockAudio();
     playUi();
     refreshUI();
@@ -1173,27 +1739,17 @@ export function createSquishyShop({
   }
 
   function resetPlacement(p) {
-    if (p.cracks) {
-      while (p.cracks.children.length) {
-        const c = p.cracks.children.pop();
-        if (c.geometry) c.geometry.dispose();
-      }
-      p.root.remove(p.cracks);
-      p.cracks = null;
-    }
+    disposeTears(p);
     p.crisp = 100;
     p.hits = 0;
     p.state = 'intact';
     p.shell.visible = true;
-    p.core.visible = false;
-    p.core.scale.setScalar(1);
     if (p.rupture) {
       p.rupture.visible = false;
       p.rupture.scale.setScalar(1);
     }
     p.rebound = null;
     p.breakAnim = null;
-    p.crackLocal = null;
     p.root.scale.setScalar(1);
     p.root.position.copy(p.homePos);
     p.root.quaternion.copy(p.homeQuat);
@@ -1273,24 +1829,19 @@ export function createSquishyShop({
     }
   }
 
-  function openShell(p, now) {
-    p.shell.visible = false;
-    if (p.cracks) p.cracks.visible = false;
-    p.core.visible = true;
-    p.core.scale.setScalar(1);
-    if (p.rupture) {
-      p.rupture.visible = true;
-      p.rupture.scale.setScalar(1);
-    }
-    p.breakAnim = { start: now };
-  }
-
   /* ---------- Charge / release ---------- */
-  function beginCharge(p, kind = 'crack') {
+  function beginCharge(p, kind = 'crack', hit = null) {
     if (!p || p.mode !== 'held' || state.charging) return;
     p.rebound = null;
-    state.charging = { kind, start: nowMs(), p };
+    let press = hit;
+    if (!press) press = state.heldHit || defaultHeldHit(p);
+    state.charging = { kind, start: nowMs(), p, hit: press };
     state.chargingStart = nowMs();
+    if (kind === 'knead') {
+      beginKnead(p, press);
+    } else if (p.knead) {
+      p.knead.target = 0;
+    }
     unlockAudio();
     setChargeVisible(true);
     if (el.charge) {
@@ -1306,6 +1857,7 @@ export function createSquishyShop({
     const t = clamp((now - ch.start) / CHARGE_MS, 0, 1);
     state.charging = null;
     setChargeVisible(false);
+    if (ch.kind === 'knead' && ch.p.knead) ch.p.knead.target = 0;
     if (state.held === ch.p && ch.p.mode === 'held') {
       const sq = squeezeFor(ch.p, t, ch.kind, now);
       startRebound(ch.p, now, sq.xz, sq.y, ch.kind);
@@ -1325,18 +1877,24 @@ export function createSquishyShop({
     if (state.held === p && p.mode === 'held') {
       startRebound(p, now, sq.xz, sq.y, ch.kind);
     }
+    if (ch.kind === 'knead' && p.knead) p.knead.target = 0;
     if (cancelled || p !== state.held) { updateHint(); return; }
 
+    const d = p.def;
+    const fxDef = SQUISH_FX[d.id] || FALLBACK_FX;
+
     if (ch.kind === 'knead' || p.state === 'broken') {
-      if (t > MIN_HOLD) {
-        playSquish();
+      // Pressing the exposed filling: the dent itself is driven live while the
+      // button is held; letting go splashes a few drops as the jelly wobbles back.
+      if (t > 0.02) {
+        playSquish(fxDef.kind, 0.8 + t * 0.3);
         vibrate(18);
         state.brokenSquish = (state.brokenSquish || 0) + 1;
         const m = measurements.get(p.id);
-        const local = m.center.clone();
-        local.y -= m.size.y * 0.26;
-        p.root.updateWorldMatrix(true, false);
-        spawnLiquid(p, p.root.localToWorld(local), 10, 'knead');
+        const local = ch.hit ? ch.hit.local.clone() : m.center.clone();
+        if (!ch.hit) local.y -= m.size.y * 0.26;
+        p.root.updateWorldMatrix(true, true);
+        spawnLiquid(p, p.root.localToWorld(local), 6, 'knead');
         if (p.state === 'broken') {
           p.leakUntil = Math.max(p.leakUntil || 0, now + 700);
           p.leakNext = Math.min(p.leakNext || Infinity, now + 50);
@@ -1355,29 +1913,76 @@ export function createSquishyShop({
     else state.combo = 1;
     state.lastHitAt = now;
     state.comboAt = now;
-
-    const comboBoost = 1 + Math.min(0.3, 0.05 * (state.combo - 1));
-    const d = p.def;
-    const fxDef = SQUISH_FX[d.id] || FALLBACK_FX;
-    const damage = Math.round(
-      (15 + 24 * Math.pow(t, 0.85)) * comboBoost * (crit ? 1.28 : 1) * (1 - (d.hard - 1) * 0.035),
-    );
-    p.crisp = Math.max(0, p.crisp - damage);
     p.hits += 1;
 
-    const local = p.crackLocal || measurements.get(p.id).center.clone();
-    // localToWorld needs the freshly reset scale/matrix of the held object
-    p.root.updateWorldMatrix(true, false);
-    const worldPoint = p.root.localToWorld(local.clone());
+    const m = measurements.get(p.id);
+    p.root.updateWorldMatrix(true, true);
+    ensureTearUniforms(p);
+    ensureSoftBody(p);
 
-    if (p.crisp <= 0) {
-      p.state = 'broken';
-      openShell(p, now);
-      spawnCrumbs(worldPoint, 28, d.cat, [fxDef.color, fxDef.light, fxDef.color]);
-      const fx = spawnLiquid(p, worldPoint, 24, 'burst');
+    const hit = ch.hit || defaultHeldHit(p);
+    let target = hit.local.clone();
+    let normal = hit.normal.clone();
+    if (hit.type === 'core') {
+      // the finger fell through an existing hole onto the filling: spread the
+      // tear outward from the nearest rim instead of teleporting it elsewhere
+      const rim = nearestShellRim(p, target);
+      if (rim) { target.copy(rim.p); normal.copy(rim.n); }
+    }
+
+    // Pacing is counted per press (progress), while the visible hole is sized
+    // from the skin's own area and capped to the filling's footprint, so a
+    // flat tart, a tall can and a round fruit all open locally in ~6 presses
+    // without a single tear wrapping around a narrow body.
+    const comboBoost = 1 + Math.min(0.3, 0.05 * (state.combo - 1));
+    const area = shellAreaOf(p);
+    const frac = (0.10 + 0.08 * Math.pow(t, 0.8) + (crit ? 0.03 : 0)) * (0.92 + 0.08 * Math.min(1.6, comboBoost));
+    const limit = tearLimit(p, m);
+    const coreFoot = Math.max(p.coreBox.half.x, p.coreBox.half.z);
+    const radius = Math.max(0.0105, Math.min(Math.sqrt((frac * area) / (0.9 * Math.PI)), limit.radius));
+    if (limit.flat && Math.abs(normal.y) > 0.5) {
+      // keep flat-top tears on the filling disk, away from the fluted rim
+      const lim = coreFoot * 0.7;
+      const dxc = target.x - m.center.x, dzc = target.z - m.center.z;
+      const rr = Math.hypot(dxc, dzc);
+      if (rr > lim) {
+        target.x = m.center.x + (dxc / rr) * lim;
+        target.z = m.center.z + (dzc / rr) * lim;
+      }
+    }
+    p.progress = clamp((p.progress || 0) + frac, 0, 1);
+    const tear = addLocalTear(p, target, normal, radius, now);
+    updateCrackState(p);
+
+    // flakes, crumbs and a few drops fly off the exact tear
+    p.root.updateWorldMatrix(true, true);
+    const worldPoint = p.root.localToWorld(tear.p.clone());
+    const worldNormal = normal.clone().transformDirection(p.root.matrixWorld).normalize();
+    const chipPalette = [fxDef.light, fxDef.color, '#fff3e0', fxDef.color];
+    const chips = Math.round(10 + (radius / Math.max(0.012, coreFoot)) * 14 + (crit ? 4 : 0));
+    spawnCrumbs(worldPoint, chips, d.cat, chipPalette, {
+      normal: worldNormal, spread: radius * 0.55, energy: 0.85 + t * 0.35 + (crit ? 0.2 : 0), sizeMul: 1.22,
+    });
+    // seeds, leaves, stems and pearls that the tear reached drop as chips too
+    if (p.detached && p.detached.length) {
+      for (const dd of p.detached) {
+        const wp2 = p.root.localToWorld(dd.p.clone());
+        spawnCrumbs(wp2, 6, d.cat, chipPalette, {
+          normal: worldNormal, spread: dd.size * 0.6, energy: 1.0, sizeMul: 1.5,
+        });
+      }
+      p.detached.length = 0;
+    }
+    spawnLiquid(p, worldPoint, crit ? 8 : 5, 'hit');
+
+    if (p.state === 'broken') {
+      p.crisp = 0;
+      spawnCrumbs(worldPoint, 26, d.cat, chipPalette, { normal: worldNormal, spread: radius * 0.9, energy: 1.45, sizeMul: 1.35 });
+      const fx = spawnLiquid(p, worldPoint, 16, 'burst');
       p.leakUntil = now + 1500;
       p.leakNext = now + 70;
       playBreak();
+      playCrunch(1.1, true, d.cat);
       vibrate([35, 30, 70]);
       crushes += 1;
       brokenIds.add(p.id);
@@ -1388,19 +1993,15 @@ export function createSquishyShop({
         2500,
       );
     } else {
-      p.state = p.crisp > 74 ? 'intact' : p.crisp > 42 ? 'cracked' : 'critical';
-      addCracks(p, local);
-      spawnCrumbs(worldPoint, crit ? 15 : 9, d.cat, [fxDef.light, fxDef.color]);
-      spawnLiquid(p, worldPoint, crit ? 10 : 6, 'hit');
-      playCrunch(crit ? 1.15 : 0.85 + t * 0.2, crit);
-      vibrate(crit ? [35, 25, 55] : 26);
+      const strength = (crit ? 1.15 : 0.78 + t * 0.25) * (0.9 + 0.1 * Math.min(3, state.combo));
+      playCrunch(strength, crit, d.cat);
+      vibrate(crit ? [35, 25, 55] : 22);
       toast(
         `${crit ? '咔——！黄金脆响' : '咔嚓！'} 脆度 ${Math.ceil(p.crisp)}%${state.combo > 1 ? ` · ×${state.combo} 连击` : ''}`,
         1500,
       );
     }
     refreshUI();
-    return;
   }
 
   /* ---------- Pointer & touch input ---------- */
@@ -1416,21 +2017,38 @@ export function createSquishyShop({
     if (state.charging) return;
     if (state.held) {
       if (state.aimBin) {
+        event.stopPropagation();
         toss();
         return;
       }
-      // Pointer lock / mouse presses: hold-to-charge. Touch presses on the
-      // canvas are reserved for drag-looking (viewer handles those).
-      if (event.pointerType !== 'touch') {
-        state.pointerDrag = event.pointerId;
-        beginCharge(state.held, state.held.state === 'broken' ? 'knead' : 'crack');
+      // Click the exact spot on the held product you want to crack. A click
+      // that misses the product falls through to the viewer's drag-look, so
+      // the scene can still be turned while carrying something.
+      const locked = aimIsLocked();
+      let hit = null;
+      if (locked) {
+        hit = pressAtCurrentAim();
+      } else {
+        updateAimNdc(event);
+        hit = pressHitAtCursor();
       }
+      if (!hit) return;
+      event.stopPropagation();
+      event.preventDefault();
+      state.heldHit = hit;
+      state.pointerDrag = event.pointerId;
+      beginCharge(state.held, state.held.state === 'broken' ? 'knead' : 'crack', hit);
       return;
     }
     if (state.hovered) {
       state.pointerDrag = event.pointerId;
       pickUp();
     }
+  }
+
+  function onCanvasPointerMove(event) {
+    if (aimIsLocked()) return;
+    updateAimNdc(event);
   }
 
   function onPointerUp(event) {
@@ -1451,6 +2069,7 @@ export function createSquishyShop({
   }
 
   canvas.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });
+  canvas.addEventListener('pointermove', onCanvasPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('contextmenu', (event) => {
@@ -1491,7 +2110,11 @@ export function createSquishyShop({
         return;
       }
       state.pointerDrag = event.pointerId;
-      beginCharge(state.held, state.held.state === 'broken' ? 'knead' : 'crack');
+      beginCharge(
+        state.held,
+        state.held.state === 'broken' ? 'knead' : 'crack',
+        state.heldHit || defaultHeldHit(state.held),
+      );
     });
     el.primary.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -1536,6 +2159,9 @@ export function createSquishyShop({
     if (state.held === p) {
       const s = p.heldScale;
       const sq = squeezeFor(p, t, state.charging.kind, now);
+      if (state.charging.kind === 'knead' && p.knead) {
+        p.knead.target = (t * (2 - t)) * p.knead.maxDepth;
+      }
       p.root.scale.set(s * (1 + sq.xz), s * (1 - sq.y), s * (1 + sq.xz));
       p.root.position.set(
         HELD_POS.x + Math.sin(now * 0.06) * 0.005 * t,
@@ -1561,7 +2187,7 @@ export function createSquishyShop({
         c.mesh.visible = false;
         continue;
       }
-      c.vel.y -= 2.6 * dt;
+      c.vel.y -= 3.4 * dt;
       c.mesh.position.addScaledVector(c.vel, dt);
       c.mesh.rotation.x += c.spin * dt;
       c.mesh.rotation.z += c.spin * 0.7 * dt;
@@ -1620,11 +2246,19 @@ export function createSquishyShop({
     updateTosses(now);
     updateCharging(now);
     updateRebound(now);
+    updateSoftBodies(Math.min(0.05, dt), now);
 
     if (!isWalking()) {
       return;
     }
     snapCombo(now);
+
+    // Keep the shader's world->product matrix in step with the held pose.
+    const heldNow = state.held;
+    if (heldNow && heldNow.tearUni) {
+      heldNow.root.updateWorldMatrix(true, true);
+      heldNow.tearUni.uTearInv.value.copy(heldNow.root.matrixWorld).invert();
+    }
 
     // aim at most ~20Hz to keep the frame budget for the rainy street
     if (now - state.lastHoverAt > 45) {
@@ -1672,15 +2306,11 @@ export function createSquishyShop({
         p.mode = 'respawn';
         p.respawnAt = nowMs() + 1500;
       } else {
-        shelfGroup.add(p.root);
-        p.root.position.copy(p.homePos);
-        p.root.quaternion.copy(p.homeQuat);
-        p.root.scale.setScalar(1);
-        p.root.updateWorldMatrix(true, false);
-        p.mode = 'shelf';
+        resetPlacement(p);
       }
     }
     state.combo = 0;
+    state.heldHit = null;
     if (el.toast) el.toast.classList.remove('is-show');
     updateCharging(performance.now());
   }
@@ -1711,6 +2341,11 @@ export function createSquishyShop({
         crisp: p ? p.crisp : null,
         hits: p ? p.hits : 0,
         itemState: p ? p.state : null,
+        openedArea: p ? +(p.openedArea || 0).toFixed(3) : 0,
+        tears: p && p.tears ? p.tears.length : 0,
+        tearCentres: p && p.tears ? p.tears.map((t) => [+t.p.x.toFixed(3), +t.p.y.toFixed(3), +t.p.z.toFixed(3), +t.r.toFixed(3)]) : [],
+        kneadDepth: p && p.knead ? +p.knead.depth.toFixed(4) : 0,
+        heldHit: state.heldHit ? { type: state.heldHit.type, local: state.heldHit.local.toArray().map((v) => +v.toFixed(3)) } : null,
         combo: state.combo,
         counts: { shelf: placements.filter((p) => p.mode === 'shelf').length },
         liquidCount: liquidPool.filter((c) => c.mesh.visible).length,
@@ -1723,6 +2358,7 @@ export function createSquishyShop({
         index: p.index, id: p.id, layout: p.layout,
         x: +p.homePos.x.toFixed(3), y: +p.homePos.y.toFixed(3), z: +p.homePos.z.toFixed(3),
         state: p.mode, crisp: p.crisp, hits: p.hits, itemState: p.state,
+        openedArea: +(p.openedArea || 0).toFixed(3), tears: p.tears ? p.tears.length : 0,
       }));
     },
     pickUp,
@@ -1734,14 +2370,58 @@ export function createSquishyShop({
       state.hovered = p;
       return pickUp();
     },
-    // directly set an item's crispness (for QA only)
+    // directly damage an item (for QA only) — opens local tears the same way
+    // repeated presses would and advances crispness by `amount`
     damage: (index, amount) => {
       const p = placements[index];
-      if (!p) return false;
-      p.crisp = clamp(p.crisp - amount, 0, 100);
-      p.hits += 1;
-      p.state = p.crisp > 74 ? 'intact' : p.crisp > 42 ? 'cracked' : p.crisp > 0 ? 'critical' : 'broken';
-      if (p.state === 'broken' && p.shell.visible) openShell(p, nowMs());
+      if (!p || !(amount > 0)) return false;
+      const now = nowMs();
+      const m = measurements.get(p.id);
+      const minSide = Math.min(m.size.x, m.size.y, m.size.z);
+      const area = shellAreaOf(p);
+      const step = clamp(amount, 0, 100) / 100;
+      p.root.updateWorldMatrix(true, true);
+      ensureTearUniforms(p);
+      ensureSoftBody(p);
+      const coreFoot = Math.max(p.coreBox.half.x, p.coreBox.half.z);
+      const limit = tearLimit(p, m);
+      const radius = Math.max(0.0105, Math.min(Math.sqrt((0.08 * area) / (0.9 * Math.PI)), limit.radius));
+      const tears = Math.max(1, Math.round(step * 6));
+      let made = 0, guard = 0;
+      while (made < tears && guard++ < 40) {
+        p.hits += 1;
+        const a = p.hits * 2.399 + p.index * 0.71;
+        const dz = 0.42 + 0.34 * Math.sin(p.hits * 1.31);
+        const dir = new THREE.Vector3(Math.cos(a) * 0.78, Math.sin(a) * 0.72, dz).normalize();
+        raycaster.set(
+          p.root.localToWorld(dir.clone().multiplyScalar(minSide * 2.4)),
+          dir.clone().negate().transformDirection(p.root.matrixWorld),
+        );
+        raycaster.far = minSide * 5;
+        const hit = probeHeld(p, raycaster);
+        if (hit && hit.type === 'shell') {
+          const tgt = hit.local.clone();
+          if (limit.flat && Math.abs(hit.normal.y) > 0.5) {
+            const lim = coreFoot * 0.7;
+            const dxc = tgt.x - m.center.x, dzc = tgt.z - m.center.z;
+            const rr = Math.hypot(dxc, dzc);
+            if (rr > lim) {
+              tgt.x = m.center.x + (dxc / rr) * lim;
+              tgt.z = m.center.z + (dzc / rr) * lim;
+            }
+          }
+          addLocalTear(p, tgt, hit.normal, radius, now);
+          made += 1;
+        }
+      }
+      p.progress = clamp((p.progress || 0) + step, 0, 1);
+      updateCrackState(p);
+      if (p.state === 'broken') {
+        crushes += 1;
+        brokenIds.add(p.id);
+        saveMemory();
+        updateCounters();
+      }
       refreshUI();
       return true;
     },
