@@ -1,6 +1,6 @@
 /* ==========================================================================
    HOSHI MART · CRISP LAB — squishy-products.js
-   The 24 "crispy squishy" products that live on the shop shelves.
+   The 44 "crispy squishy" products that live on the shop shelves.
    Every product is built from tiny Three.js primitives at runtime: outer
    crisp shell, soft core, and a few readable details (calyx, glaze, label).
    No external models or textures are used.
@@ -34,6 +34,11 @@ export const PRODUCTS = [
   { id: 'grapes', name: '葡萄串', en: 'GRAPES', cat: 'fruit', thin: 0.5, hard: 2, verdict: '弹韧爆汁', note: '一串紫葡萄，捏破之后是亮晶晶的果冻心。' },
   { id: 'greenapple', name: '青苹果', en: 'GREEN APPLE', cat: 'fruit', thin: 0.9, hard: 4, verdict: '清脆硬核', note: '硬硬的青苹果，要蓄力才咬得开。' },
   { id: 'lemon', name: '柠檬', en: 'LEMON', cat: 'fruit', thin: 0.6, hard: 3, verdict: '酸爽紧实', note: '黄油色的薄壳，酸得人眯起眼睛。' },
+  { id: 'watermelon', name: '西瓜切片', en: 'WATERMELON', cat: 'fruit', thin: 0.4, hard: 2, verdict: '沙瓤爆汁', note: '一块立着的西瓜，红瓤里嵌着黑籽，绿皮是薄薄的脆衣。' },
+  { id: 'pineapple', name: '小菠萝', en: 'PINEAPPLE', cat: 'fruit', thin: 0.6, hard: 3, verdict: '酸甜多汁', note: '菱形果眼一颗挨一颗，头顶还带着一簇绿冠。' },
+  { id: 'banana', name: '香蕉', en: 'BANANA', cat: 'fruit', thin: 0.5, hard: 2, verdict: '绵软香甜', note: '弯弯的一根，黄皮上带着一点青涩的尖。' },
+  { id: 'avocado', name: '牛油果', en: 'AVOCADO', cat: 'fruit', thin: 0.5, hard: 2, verdict: '绵密油润', note: '切开的一半，淡绿果肉中间卧着一颗圆滚滚的果核。' },
+  { id: 'cherry', name: '双樱桃', en: 'CHERRIES', cat: 'fruit', thin: 0.3, hard: 1, verdict: '脆弹爆浆', note: '两颗连蒂的红樱桃，亮得能照出灯光。' },
 
   // ---- VEGGIE -------------------------------------------------------------
   { id: 'tomato', name: '番茄', en: 'TOMATO', cat: 'veg', thin: 0.4, hard: 2, verdict: '爆浆绵密', note: '番茄薄衣，底下藏着一整颗流心。' },
@@ -42,6 +47,11 @@ export const PRODUCTS = [
   { id: 'carrot', name: '胡萝卜', en: 'CARROT', cat: 'veg', thin: 0.8, hard: 4, verdict: '硬脆扎实', note: '胡萝卜的硬壳要攒够一口气。' },
   { id: 'onion', name: '紫皮洋葱', en: 'RED ONION', cat: 'veg', thin: 0.7, hard: 3, verdict: '辛辣酥脆', note: '紫色外衣真的会让人掉眼泪吗？' },
   { id: 'corn', name: '甜玉米', en: 'SWEET CORN', cat: 'veg', thin: 0.9, hard: 4, verdict: '颗粒爆脆', note: '一粒一粒的脆壳，黄得发亮。' },
+  { id: 'pumpkin', name: '小南瓜', en: 'PUMPKIN', cat: 'veg', thin: 0.8, hard: 3, verdict: '粉糯香甜', note: '一瓣一瓣的橙皮，顶部一截青藤还没摘掉。' },
+  { id: 'eggplant', name: '紫茄子', en: 'EGGPLANT', cat: 'veg', thin: 0.5, hard: 2, verdict: '软糯细嫩', note: '紫得发亮的茄子，绿萼像一顶小帽子。' },
+  { id: 'mushroom', name: '褐蘑菇', en: 'MUSHROOM', cat: 'veg', thin: 0.6, hard: 2, verdict: '鲜嫩弹牙', note: '圆滚滚的褐色菇伞，翻过来能看见浅色菌褶。' },
+  { id: 'bellpepper', name: '青甜椒', en: 'BELL PEPPER', cat: 'veg', thin: 0.6, hard: 3, verdict: '清脆多汁', note: '四个鼓鼓的瓣，切开满是清甜的汁水。' },
+  { id: 'broccoli', name: '西兰花', en: 'BROCCOLI', cat: 'veg', thin: 0.5, hard: 2, verdict: '脆嫩爽口', note: '一簇深绿的小花球，捏碎后是清甜的菜心。' },
 
   // ---- SWEET --------------------------------------------------------------
   { id: 'creamcup', name: '草莓奶油杯', en: 'BERRY CREAM CUP', cat: 'sweet', thin: 0.5, hard: 2, verdict: '绵密奶香', note: '奶油和草莓一层一层叠起来的小甜杯。' },
@@ -50,6 +60,12 @@ export const PRODUCTS = [
   { id: 'donut', name: '草莓糖霜甜甜圈', en: 'STRAWBERRY DONUT', cat: 'sweet', thin: 0.6, hard: 2, verdict: '甜脆糖衣', note: '粉红糖霜上撒着彩糖，一捏就碎成小星星。' },
   { id: 'eggtart', name: '葡式蛋挞', en: 'EGG TART', cat: 'sweet', thin: 0.9, hard: 3, verdict: '层层酥皮', note: '酥皮簌簌落下，中间的蛋奶还是软的。' },
   { id: 'daifuku', name: '抹茶大福', en: 'MATCHA DAIFUKU', cat: 'sweet', thin: 0.5, hard: 1, verdict: '糯叽叽', note: '糯米外皮软软的，抹茶馅带着一点苦。' },
+  { id: 'toast', name: '黄油吐司', en: 'BUTTER TOAST', cat: 'sweet', thin: 0.7, hard: 3, verdict: '松软拉丝', note: '烤得微焦的厚吐司，顶上化着一小块黄油。' },
+  { id: 'croissant', name: '焦糖可颂', en: 'CROISSANT', cat: 'sweet', thin: 0.7, hard: 3, verdict: '层层酥脆', note: '弯弯的牛角包，一捏就簌簌掉酥皮。' },
+  { id: 'onigiri', name: '三角饭团', en: 'ONIGIRI', cat: 'sweet', thin: 0.5, hard: 2, verdict: '米香扎实', note: '裹着海苔的三角饭团，米粒颗颗分明。' },
+  { id: 'takoyaki', name: '章鱼小丸子', en: 'TAKOYAKI', cat: 'sweet', thin: 0.4, hard: 1, verdict: '外脆内糯', note: '刷了照烧汁和蛋黄酱的小丸子，还在冒热气。' },
+  { id: 'cupcake', name: '草莓纸杯蛋糕', en: 'CUPCAKE', cat: 'sweet', thin: 0.5, hard: 2, verdict: '奶油绵密', note: '纸杯里挤满奶油霜，撒着彩糖和一颗樱桃。' },
+  { id: 'waffle', name: '枫糖华夫饼', en: 'WAFFLE', cat: 'sweet', thin: 0.8, hard: 3, verdict: '格子酥香', note: '格子间淋满枫糖浆，黄油正慢慢化开。' },
 
   // ---- CHILL --------------------------------------------------------------
   { id: 'peachsoda', name: '蜜桃汽水罐', en: 'PEACH SODA', cat: 'chill', thin: 0.7, hard: 2, verdict: '沁凉起泡', note: '白桃味的泡泡在舌尖噼里啪啦散开。' },
@@ -58,6 +74,10 @@ export const PRODUCTS = [
   { id: 'icedcoffee', name: '星屑冰咖啡', en: 'STAR COFFEE', cat: 'chill', thin: 0.8, hard: 2, verdict: '微苦回甘', note: '深夜值班人的咖啡，罐子上有一粒小星星。' },
   { id: 'berrysoda', name: '草莓气泡水', en: 'BERRY SPARKLING', cat: 'chill', thin: 0.5, hard: 1, verdict: '酸甜气泡', note: '粉红色的气泡水，捏破之后会冒甜甜的泡。' },
   { id: 'lacto', name: '乳酸菌小饮', en: 'YOGURT DRINK', cat: 'chill', thin: 0.6, hard: 2, verdict: '酸甜顺滑', note: '凉凉的乳酸菌，一口就回到小时候。' },
+  { id: 'boba', name: '珍珠奶茶', en: 'BOBA MILK TEA', cat: 'chill', thin: 0.5, hard: 2, verdict: '茶香弹糯', note: '透明杯底沉着黑珍珠，插着吸管的冰奶茶。' },
+  { id: 'icecream', name: '脆皮雪糕', en: 'CHOCO BAR', cat: 'chill', thin: 0.6, hard: 3, verdict: '脆壳奶心', note: '巧克力脆壳咬开，里面是冰凉的香草雪糕。' },
+  { id: 'orangejuice', name: '鲜橙果汁', en: 'ORANGE JUICE', cat: 'chill', thin: 0.4, hard: 2, verdict: '酸甜鲜榨', note: '屋顶盒装的鲜橙汁，插上吸管就能喝。' },
+  { id: 'coconut', name: '椰青', en: 'YOUNG COCONUT', cat: 'chill', thin: 0.7, hard: 3, verdict: '清甜椰水', note: '削平了顶的嫩椰子，插着一根粉色吸管。' },
 ];
 
 export const CATEGORY_INFO = {
@@ -98,6 +118,26 @@ export const SQUISH_FX = {
   icedcoffee: { kind: 'milk', color: '#7e5235', light: '#cda379', label: '冰咖啡' },
   berrysoda: { kind: 'fizz', color: '#ff95b5', light: '#ffd3df', label: '莓果气泡', bubble: true },
   lacto: { kind: 'milk', color: '#f6fcfc', light: '#dceff2', label: '乳酸菌' },
+  watermelon: { kind: 'juice', color: '#ef3b47', light: '#ff8a86', label: '西瓜汁', seed: '#2a1a12' },
+  pineapple: { kind: 'juice', color: '#ffcf3e', light: '#fff0a0', label: '菠萝汁' },
+  banana: { kind: 'cream', color: '#fff0bf', light: '#fffbe4', label: '香蕉果肉' },
+  avocado: { kind: 'cream', color: '#d7e58f', light: '#f2f8c8', label: '牛油果泥' },
+  cherry: { kind: 'jam', color: '#b3162a', light: '#ff7a86', label: '樱桃果酱' },
+  pumpkin: { kind: 'custard', color: '#ffa63a', light: '#ffd58a', label: '南瓜泥', seed: '#fff1c8' },
+  eggplant: { kind: 'cream', color: '#efe4cc', light: '#fbf4e2', label: '茄肉', seed: '#e6d2a2' },
+  mushroom: { kind: 'cream', color: '#e8d8bc', light: '#fbf2e0', label: '蘑菇汁' },
+  bellpepper: { kind: 'juice', color: '#8fc45a', light: '#d9efae', label: '青椒汁', seed: '#f5f0c4' },
+  broccoli: { kind: 'juice', color: '#8fbf5c', light: '#dcf0b8', label: '菜汁' },
+  toast: { kind: 'cream', color: '#ffd873', light: '#fff2c0', label: '黄油奶心' },
+  croissant: { kind: 'custard', color: '#e8b45c', light: '#ffe2a4', label: '焦糖奶心' },
+  onigiri: { kind: 'cream', color: '#fff5e2', light: '#fffdf5', label: '米饭心', seed: '#f7c6c0' },
+  takoyaki: { kind: 'custard', color: '#f0c070', light: '#ffe6b0', label: '章鱼烧心', seed: '#d8563e' },
+  cupcake: { kind: 'cream', color: '#ffe9d8', light: '#fff8ef', label: '奶油霜', seed: '#f6a0ac' },
+  waffle: { kind: 'custard', color: '#e8b050', light: '#ffe2a0', label: '枫糖奶心' },
+  boba: { kind: 'milk', color: '#c99a6b', light: '#efd4b4', label: '珍珠奶茶', seed: '#3a2318' },
+  icecream: { kind: 'cream', color: '#fff1d6', light: '#fffaf0', label: '香草雪糕' },
+  orangejuice: { kind: 'juice', color: '#ff9c2e', light: '#ffd684', label: '鲜橙汁' },
+  coconut: { kind: 'milk', color: '#f3faf2', light: '#ffffff', label: '椰青水' },
 };
 
 /* --------------------------------------------------------------------------
@@ -962,6 +1002,22 @@ const SKIN = {
   cucumber: { map: 'stripe', bump: 'pore', roughMap: 'pore', rough: 0.48, cc: 0.30, ccR: 0.30, bumpScale: 0.0024, env: 1.00 },
   carrot: { bump: 'crumb', roughMap: 'brushed', rough: 0.56, cc: 0.14, ccR: 0.42, bumpScale: 0.0090, env: 0.80 },
   sandwich: { map: 'crumb', bump: 'crumb', roughMap: 'crumb', rough: 0.78, cc: 0.06, ccR: 0.42, bumpScale: 0.0110, env: 0.78 },
+  // ---- second wave: real squishy-shop flavours ----------------------------
+  pineapple: { map: 'stripe', bump: 'kernel', roughMap: 'kernel', rough: 0.50, cc: 0.30, ccR: 0.34, bumpScale: 0.0045, env: 0.95 },
+  banana: { map: 'stripe', bump: 'fuzz', roughMap: 'fuzz', rough: 0.55, cc: 0.22, ccR: 0.40, bumpScale: 0.0035, env: 0.92, sheen: 0.35, sheenColor: '#fff2b0' },
+  avocado: { map: 'stripe', bump: 'pore', roughMap: 'pore', rough: 0.60, cc: 0.18, ccR: 0.42, bumpScale: 0.0038, env: 0.88 },
+  cherry: { map: 'berry', bump: 'pore', roughMap: 'pore', rough: 0.30, cc: 0.62, ccR: 0.14, bumpScale: 0.0012, env: 1.26 },
+  pumpkin: { map: 'stripe', bump: 'fuzz', roughMap: 'fuzz', rough: 0.58, cc: 0.14, ccR: 0.42, bumpScale: 0.0050, env: 0.88, sheen: 0.28, sheenColor: '#ffe0b0' },
+  eggplant: { map: 'berry', bump: 'pore', roughMap: 'pore', rough: 0.28, cc: 0.66, ccR: 0.14, bumpScale: 0.0012, env: 1.28 },
+  mushroom: { map: 'fuzz', bump: 'fuzz', roughMap: 'fuzz', rough: 0.60, cc: 0.16, ccR: 0.44, bumpScale: 0.0050, env: 0.86, sheen: 0.30, sheenColor: '#f4e6d4' },
+  bellpepper: { map: 'stripe', bump: 'pore', roughMap: 'pore', rough: 0.30, cc: 0.62, ccR: 0.16, bumpScale: 0.0016, env: 1.24 },
+  broccoli: { map: 'veins', bump: 'veins', roughMap: 'veins', rough: 0.72, cc: 0.08, ccR: 0.46, bumpScale: 0.0060, env: 0.82, sheen: 0.30, sheenColor: '#dff0cc' },
+  toast: { map: 'crumb', bump: 'crumb', roughMap: 'crumb', rough: 0.80, cc: 0.05, ccR: 0.44, bumpScale: 0.0095, env: 0.78 },
+  croissant: { map: 'crumb', bump: 'crumb', roughMap: 'crumb', rough: 0.58, cc: 0.28, ccR: 0.32, bumpScale: 0.0085, env: 0.92 },
+  onigiri: { bump: 'fuzz', roughMap: 'pore', rough: 0.74, cc: 0.05, ccR: 0.46, bumpScale: 0.0045, env: 0.80, sheen: 0.30, sheenColor: '#ffffff' },
+  takoyaki: { map: 'crumb', bump: 'crumb', roughMap: 'crumb', rough: 0.42, cc: 0.55, ccR: 0.18, bumpScale: 0.0045, env: 1.10 },
+  cupcake: { map: 'crumb', bump: 'crumb', roughMap: 'crumb', rough: 0.72, cc: 0.08, ccR: 0.44, bumpScale: 0.0075, env: 0.82 },
+  waffle: { map: 'crumb', bump: 'crumb', roughMap: 'crumb', rough: 0.66, cc: 0.16, ccR: 0.38, bumpScale: 0.0090, env: 0.86 },
 };
 
 const skinCache = new Map();
@@ -1524,6 +1580,609 @@ BUILDERS.berrysoda = () => {
 BUILDERS.lacto = () => {
   const outer = new THREE.Group(), core = new THREE.Group();
   buildBottle(outer, core, PRODUCTS.find((p) => p.id === 'lacto'));
+  return { outer, core };
+};
+
+/* --------------------------------------------------------------------------
+   Second wave — 20 more flavours modelled after the food-shaped squishy toys
+   sold on shopping sites (仿真食物慢回弹捏捏: 西瓜切片、菠萝、香蕉、牛油果、双樱桃、
+   南瓜、茄子、蘑菇、青甜椒、西兰花、黄油吐司、焦糖可颂、三角饭团、章鱼小丸子、
+   草莓纸杯蛋糕、枫糖华夫饼、珍珠奶茶、脆皮雪糕、鲜橙果汁、椰青).
+   Same rules as the first 24: every product is built from primitives, y = 0 is
+   the shelf, front faces +z, and { outer, core } is returned.
+   -------------------------------------------------------------------------- */
+
+let bobaLabelTex = null;
+function bobaLabel() {
+  if (bobaLabelTex) return bobaLabelTex;
+  bobaLabelTex = canvasTex(512, 160, (c) => {
+    c.fillStyle = '#f6ead6';
+    c.fillRect(0, 0, 512, 160);
+    c.fillStyle = '#8a5a34';
+    c.fillRect(0, 0, 512, 14);
+    c.fillRect(0, 146, 512, 14);
+    c.fillStyle = '#5b3a22';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = `700 58px ${SERIF}`;
+    c.fillText('珍珠奶茶', 256, 62);
+    c.font = `700 20px ${SANS}`;
+    c.fillText('BOBA MILK TEA', 256, 108);
+    c.fillStyle = '#3a2318';
+    for (const [x, y, r] of [[96, 124, 8], [120, 130, 6], [416, 124, 8], [438, 130, 6], [256, 134, 6], [36, 124, 6], [478, 126, 6]]) {
+      c.beginPath();
+      c.arc(x, y, r, 0, TAU);
+      c.fill();
+    }
+  });
+  bobaLabelTex.wrapS = THREE.RepeatWrapping;
+  return bobaLabelTex;
+}
+
+let ojLabelTex = null;
+function orangeJuiceLabel() {
+  if (ojLabelTex) return ojLabelTex;
+  ojLabelTex = canvasTex(256, 320, (c) => {
+    c.fillStyle = '#ffb13c';
+    c.fillRect(0, 0, 256, 320);
+    c.fillStyle = '#fff6e2';
+    c.beginPath();
+    c.arc(128, 138, 86, 0, TAU);
+    c.fill();
+    c.fillStyle = '#ff8a1e';
+    c.beginPath();
+    c.arc(128, 138, 62, 0, TAU);
+    c.fill();
+    c.strokeStyle = '#ffe1a6';
+    c.lineWidth = 5;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      c.beginPath();
+      c.moveTo(128, 138);
+      c.lineTo(128 + Math.cos(a) * 60, 138 + Math.sin(a) * 60);
+      c.stroke();
+    }
+    c.fillStyle = '#fff6e2';
+    c.beginPath();
+    c.arc(128, 138, 10, 0, TAU);
+    c.fill();
+    c.fillStyle = '#7a3f0c';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = `700 46px ${SERIF}`;
+    c.fillText('鲜橙', 128, 256);
+    c.font = `700 16px ${SANS}`;
+    c.fillText('ORANGE JUICE · 100%', 128, 294);
+  });
+  return ojLabelTex;
+}
+
+/* ---- new fruit ----------------------------------------------------------- */
+
+BUILDERS.watermelon = () => {
+  const outer = new THREE.Group();
+  const R = 0.1, th = 0.036;
+  const rind = {
+    rough: 0.42, clearcoat: 0.36, clearcoatRoughness: 0.32, envMapIntensity: 1.04,
+    map: detailTex('stripe', true), bumpMap: detailTex('pore'), bumpScale: 0.0022 * BUMP_GAIN,
+    roughnessMap: detailTex('pore'),
+  };
+  const flesh = {
+    rough: 0.30, clearcoat: 0.55, clearcoatRoughness: 0.16, envMapIntensity: 1.2,
+    map: detailTex('berry', true), bumpMap: detailTex('pore'), bumpScale: 0.0014 * BUMP_GAIN,
+    roughnessMap: detailTex('pore'),
+  };
+  const sector = new THREE.CylinderGeometry(R, R, th, 24, 1, false, -0.95, 1.9);
+  const slice = new THREE.Mesh(sector, [
+    paint('#3f8a45', rind),
+    paint('#e8454c', flesh),
+    paint('#e8454c', flesh),
+  ]);
+  slice.position.set(0, R, 0);
+  slice.rotation.x = Math.PI / 2;
+  slice.castShadow = true;
+  slice.receiveShadow = true;
+  outer.add(slice);
+  // two radial cut walls closing the wedge
+  for (const sgn of [-1, 1]) {
+    const a = 0.95 * sgn;
+    put(outer, G.box, paint('#dd3c44', flesh),
+      [Math.sin(a) * R * 0.5, R - Math.cos(a) * R * 0.5, 0],
+      [R, 0.004, th], [0, 0, a - Math.PI / 2]);
+  }
+  // pale inner rind arc on both faces
+  const band = paint('#dcefc4', { rough: 0.52, bumpMap: detailTex('pore'), bumpScale: 0.0014 * BUMP_GAIN });
+  for (const z of [th / 2 + 0.0008, -th / 2 - 0.0008]) {
+    put(outer, new THREE.TorusGeometry(R * 0.84, 0.0055, 6, 24, 1.9), band,
+      [0, R, z], [1, 1, 1], [0, 0, -Math.PI / 2 - 0.95]);
+  }
+  // seeds on the red faces
+  const seedMat = paint('#2a1a12', { rough: 0.34, clearcoat: 0.55, clearcoatRoughness: 0.18 });
+  const seeds = [[-0.03, 0.07], [0.028, 0.064], [0.0, 0.05], [-0.05, 0.044], [0.048, 0.042], [0.018, 0.03], [-0.02, 0.026]];
+  for (const z of [th / 2 + 0.0012, -th / 2 - 0.0012]) {
+    for (const [x, y] of seeds) put(outer, G.sphereLo, seedMat, [x, y, z], [0.004, 0.0062, 0.0016], [0, 0, x * 3]);
+  }
+  const core = coreBlob('#ef4a50', '#ff9a95', 0.05, 0.044, 0.017, 0.052, [
+    { x: 0.016, y: 0.012, z: 0.012, s: 0.006, color: '#2a1a12' },
+    { x: -0.018, y: -0.006, z: 0.012, s: 0.0055, color: '#2a1a12' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.pineapple = () => {
+  const outer = new THREE.Group();
+  const S = skin('pineapple');
+  put(outer, G.sphereHi, paint('#e0a63a', S), [0, 0.088, 0], [0.066, 0.078, 0.066]);
+  const greens = ['#3f7d3a', '#4f9144', '#5da04c', '#3a7236'];
+  const blade = (a, tilt, L, col, w = 0.012) => {
+    const dir = new THREE.Vector3(Math.sin(a) * Math.sin(tilt), Math.cos(tilt), Math.cos(a) * Math.sin(tilt));
+    const m = put(outer, G.sphere, paint(col, { rough: 0.68, sheen: 0.25, sheenColor: '#cfe8b0', sheenRoughness: 0.9 }),
+      [Math.sin(a) * 0.012 + dir.x * L * 0.46, 0.166 + dir.y * L * 0.46, Math.cos(a) * 0.012 + dir.z * L * 0.46],
+      [w, L * 0.5, 0.006]);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    return m;
+  };
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU + 0.25;
+    blade(a, 0.52 + (i % 3) * 0.17, 0.062 - (i % 2) * 0.012, greens[i % 4], i % 2 ? 0.013 : 0.011);
+  }
+  blade(0, 0.06, 0.06, '#5da04c', 0.013);
+  blade(2.1, 0.2, 0.052, '#4f9144', 0.011);
+  blade(4.2, 0.22, 0.05, '#4f9144', 0.011);
+  const core = coreBlob('#ffd95a', '#fff2a8', 0.052, 0.062, 0.052, 0.09, [
+    { x: 0.02, y: 0.02, z: 0.03, s: 0.01, color: '#ffe98a' },
+    { x: -0.022, y: -0.01, z: 0.032, s: 0.009, color: '#ffe98a' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.banana = () => {
+  const outer = new THREE.Group();
+  const S = skin('banana');
+  const R = 0.095, cz = -0.07, cy = 0.034;
+  for (let i = 0; i < 11; i++) {
+    const u = i / 10;
+    const t = -0.82 + u * 1.64;
+    const x = R * Math.sin(t), z = cz + R * Math.cos(t);
+    const rad = 0.012 + 0.0175 * Math.sin(Math.PI * Math.pow(u, 0.92));
+    const col = i === 0 || i === 10 ? '#d2ad38' : i <= 2 || i >= 8 ? '#efd04c' : '#f7dc5c';
+    put(outer, G.sphereHi, paint(col, S), [x, cy, z], [rad * 0.92, rad, rad]);
+  }
+  // longitudinal ridges: three faint darker streaks along the body
+  for (const dy of [-0.014, 0.0, 0.015]) {
+    const pts = [];
+    for (let i = 1; i <= 9; i++) {
+      const u = i / 10;
+      const t = -0.82 + u * 1.64;
+      const rad = 0.012 + 0.0175 * Math.sin(Math.PI * Math.pow(u, 0.92));
+      pts.push(new THREE.Vector3(R * Math.sin(t) * 0.98, cy + dy * (rad / 0.03), cz + R * Math.cos(t) * 0.98));
+    }
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, 0.0022, 5, false),
+      paint('#d9b23a', { rough: 0.58, bumpMap: detailTex('fuzz'), bumpScale: 0.0015 * BUMP_GAIN }));
+    outer.add(m);
+  }
+  put(outer, G.cyl, paint('#7a5a2a', { rough: 0.7 }), [R * Math.sin(-0.86) - 0.006, cy + 0.006, cz + R * Math.cos(-0.86) + 0.004], [0.005, 0.018, 0.005], [0.5, 0, 0.7]);
+  put(outer, G.sphereLo, paint('#3d2a16', { rough: 0.6 }), [R * Math.sin(0.86), cy, cz + R * Math.cos(0.86)], [0.005, 0.005, 0.005]);
+  const core = coreBlob('#fff2c6', '#fffbe8', 0.05, 0.03, 0.034, 0.036);
+  return { outer, core };
+};
+
+BUILDERS.avocado = () => {
+  const outer = new THREE.Group();
+  const S = skin('avocado');
+  put(outer, G.sphereHi, paint('#3c6a30', S), [0, 0.07, 0], [0.06, 0.07, 0.036]);
+  put(outer, G.sphereHi, paint('#427236', S), [0, 0.118, 0], [0.042, 0.044, 0.03]);
+  const fleshMat = {
+    rough: 0.42, clearcoat: 0.32, clearcoatRoughness: 0.3, envMapIntensity: 0.95,
+    map: detailTex('peach', true), bumpMap: detailTex('fuzz'), bumpScale: 0.0018 * BUMP_GAIN,
+    roughnessMap: detailTex('fuzz'),
+  };
+  put(outer, G.sphereHi, paint('#cfe084', fleshMat), [0, 0.076, 0.022], [0.053, 0.064, 0.014]);
+  put(outer, G.sphereHi, paint('#cfe084', fleshMat), [0, 0.116, 0.02], [0.034, 0.038, 0.011]);
+  put(outer, G.sphereHi, paint('#6b4526', {
+    rough: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 1.1,
+    bumpMap: detailTex('pore'), bumpScale: 0.0012 * BUMP_GAIN,
+  }), [0, 0.072, 0.034], [0.024, 0.028, 0.015]);
+  put(outer, G.cyl, paint('#5a4a2a', { rough: 0.7 }), [0, 0.162, 0], [0.005, 0.012, 0.005]);
+  const core = coreBlob('#e2ecaa', '#f6fad4', 0.048, 0.056, 0.024, 0.082, [
+    { x: 0.004, y: -0.006, z: 0.02, s: 0.014, color: '#7a4f2a' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.cherry = () => {
+  const outer = new THREE.Group();
+  const S = skin('cherry');
+  put(outer, G.sphereHi, paint('#9c1526', S), [-0.036, 0.04, 0.008], [0.036, 0.034, 0.036]);
+  put(outer, G.sphereHi, paint('#a81a2c', S), [0.038, 0.044, 0], [0.034, 0.033, 0.034]);
+  put(outer, G.sphereLo, paint('#5c0d16', { rough: 0.4 }), [-0.036, 0.072, 0.008], [0.007, 0.003, 0.007]);
+  put(outer, G.sphereLo, paint('#5c0d16', { rough: 0.4 }), [0.038, 0.075, 0], [0.007, 0.003, 0.007]);
+  const stemMat = paint('#5d7d34', { rough: 0.62, bumpMap: detailTex('fuzz'), bumpScale: 0.0012 * BUMP_GAIN });
+  put(outer, G.cyl, stemMat, [-0.018, 0.103, 0.004], [0.0035, 0.068, 0.0035], [0, 0, -0.556]);
+  put(outer, G.cyl, stemMat, [0.019, 0.1045, 0], [0.0035, 0.067, 0.0035], [0, 0, 0.605]);
+  put(outer, G.sphereLo, paint('#6b4a26', { rough: 0.7 }), [0, 0.133, 0.003], [0.007, 0.006, 0.007]);
+  leaf(outer, 0.03, 0.143, 0.004, 0.03, '#4d8a45', 0.5, 0.5);
+  const core = coreBlob('#d82a3e', '#ff8a98', 0.04, 0.04, 0.04, 0.042);
+  return { outer, core };
+};
+
+/* ---- new veggies --------------------------------------------------------- */
+
+BUILDERS.pumpkin = () => {
+  const outer = new THREE.Group();
+  const S = skin('pumpkin');
+  put(outer, G.sphereHi, paint('#e8862c', S), [0, 0.066, 0], [0.07, 0.06, 0.07]);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    put(outer, G.sphereHi, paint(i % 2 ? '#ee8f32' : '#e27c26', S),
+      [Math.sin(a) * 0.05, 0.066, Math.cos(a) * 0.05], [0.028, 0.058, 0.03], [0, a, 0]);
+  }
+  put(outer, G.cyl, paint('#6b7a3a', { rough: 0.66, bumpMap: detailTex('fuzz'), bumpScale: 0.002 * BUMP_GAIN }),
+    [0.004, 0.138, 0], [0.011, 0.036, 0.011], [0.12, 0.3, -0.22]);
+  const core = coreBlob('#ffb347', '#ffe0a0', 0.05, 0.045, 0.05, 0.066, [
+    { x: 0.012, y: 0.012, z: 0.026, s: 0.009, color: '#fff0c4' },
+    { x: -0.016, y: 0.006, z: 0.024, s: 0.008, color: '#fff0c4' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.eggplant = () => {
+  const outer = new THREE.Group();
+  const S = skin('eggplant');
+  put(outer, G.sphereHi, paint('#4b2362', S), [0.004, 0.086, 0], [0.046, 0.08, 0.046], [0.05, 0, -0.12]);
+  put(outer, G.sphereHi, paint('#552a70', S), [0.018, 0.15, 0], [0.03, 0.04, 0.03], [0.05, 0, -0.22]);
+  const calyx = paint('#4f7f3a', { rough: 0.62, bumpMap: detailTex('fuzz'), bumpScale: 0.0016 * BUMP_GAIN });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + 0.4;
+    put(outer, G.sphere, calyx, [0.028 + Math.sin(a) * 0.02, 0.17, Math.cos(a) * 0.02], [0.026, 0.008, 0.012], [0.25, a, 0.2]);
+  }
+  put(outer, G.cyl, paint('#5a7a3c', { rough: 0.6 }), [0.036, 0.192, 0], [0.006, 0.03, 0.006], [0.1, 0, -0.35]);
+  const core = coreBlob('#f2e6cc', '#fff8e8', 0.036, 0.064, 0.036, 0.09, [
+    { x: 0.008, y: 0.014, z: 0.022, s: 0.005, color: '#e8d4a8' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.mushroom = () => {
+  const outer = new THREE.Group();
+  const S = skin('mushroom');
+  put(outer, new THREE.CylinderGeometry(0.024, 0.03, 0.06, 18),
+    paint('#efe2cc', { rough: 0.62, bumpMap: detailTex('fuzz'), bumpScale: 0.003 * BUMP_GAIN, roughnessMap: detailTex('fuzz') }), [0, 0.036, 0]);
+  put(outer, G.sphereHi, paint('#8a583a', S), [0, 0.088, 0], [0.074, 0.048, 0.074]);
+  put(outer, new THREE.TorusGeometry(0.058, 0.014, 8, 22), paint('#9a6844', skinVar('mushroom', { rough: 0.64 })), [0, 0.086, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
+  put(outer, G.cyl, paint('#e6d6b8', { rough: 0.72 }), [0, 0.078, 0], [0.06, 0.006, 0.06]);
+  for (const [x, y, z, s] of [[0.024, 0.122, 0.03, 0.009], [-0.03, 0.116, 0.022, 0.007], [0.004, 0.128, -0.028, 0.008]]) {
+    put(outer, G.sphereLo, paint('#c79a70', { rough: 0.6 }), [x, y, z], [s, s * 0.35, s]);
+  }
+  const core = coreBlob('#f4e6ce', '#fffaf0', 0.05, 0.04, 0.05, 0.075);
+  return { outer, core };
+};
+
+BUILDERS.bellpepper = () => {
+  const outer = new THREE.Group();
+  const S = skin('bellpepper');
+  put(outer, G.sphereHi, paint('#3f8c3c', S), [0, 0.07, 0], [0.062, 0.064, 0.056]);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + 0.4;
+    put(outer, G.sphereHi, paint(i % 2 ? '#469644' : '#398435', S),
+      [Math.sin(a) * 0.032, 0.072, Math.cos(a) * 0.028], [0.034, 0.06, 0.032], [0, a, 0]);
+  }
+  const calyx = paint('#4c8f3c', { rough: 0.64 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU;
+    put(outer, G.sphere, calyx, [Math.sin(a) * 0.014, 0.134, Math.cos(a) * 0.014], [0.022, 0.008, 0.012], [0.2, a, 0]);
+  }
+  put(outer, G.cyl, paint('#3f7a36', { rough: 0.6 }), [0.002, 0.154, 0], [0.008, 0.03, 0.008], [0.06, 0.4, -0.14]);
+  const core = coreBlob('#cfe6a4', '#f0f9d8', 0.048, 0.048, 0.044, 0.072, [
+    { x: 0.012, y: 0.01, z: 0.026, s: 0.007, color: '#f8f2c8' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.broccoli = () => {
+  const outer = new THREE.Group();
+  const S = skin('broccoli');
+  put(outer, new THREE.CylinderGeometry(0.022, 0.03, 0.07, 16),
+    paint('#9dc27a', skinVar('broccoli', { rough: 0.66 })), [0, 0.04, 0]);
+  const buds = [
+    [0, 0.118, 0, 0.034], [0.034, 0.105, 0.014, 0.028], [-0.034, 0.106, 0.01, 0.028],
+    [0.012, 0.104, 0.034, 0.026], [-0.012, 0.105, -0.034, 0.026], [0.03, 0.092, -0.026, 0.024],
+    [-0.03, 0.094, -0.024, 0.024], [0.016, 0.134, -0.008, 0.024], [-0.018, 0.132, 0.014, 0.024],
+  ];
+  buds.forEach(([x, y, z, r], i) => {
+    put(outer, G.sphereHi, paint(i % 2 ? '#4f8f43' : '#3f7d38', S), [x, y, z], [r, r * 0.85, r]);
+  });
+  const core = coreBlob('#e4f0c4', '#f8fce0', 0.05, 0.048, 0.05, 0.1);
+  return { outer, core };
+};
+
+/* ---- new sweets ---------------------------------------------------------- */
+
+BUILDERS.toast = () => {
+  const outer = new THREE.Group();
+  const S = skin('toast');
+  const crust = skinVar('toast', { rough: 0.62, clearcoat: 0.18 });
+  put(outer, G.rounded4, paint('#b87a3c', crust), [0, 0.052, 0], [0.108, 0.092, 0.04]);
+  put(outer, G.rounded4, paint('#f6e4bc', S), [0, 0.052, 0.012], [0.098, 0.08, 0.026]);
+  put(outer, G.rounded4, paint('#f3dfb4', S), [0, 0.052, -0.012], [0.098, 0.08, 0.026]);
+  const butter = {
+    rough: 0.28, clearcoat: 0.55, clearcoatRoughness: 0.14, envMapIntensity: 1.3,
+    bumpMap: detailTex('brushed'), bumpScale: 0.0008 * BUMP_GAIN, roughnessMap: detailTex('brushed'),
+  };
+  put(outer, G.rounded, paint('#ffd35c', butter), [0.006, 0.1, 0.004], [0.044, 0.014, 0.03], [0.02, 0.2, -0.06]);
+  put(outer, G.sphereLo, paint('#ffe48a', butter), [-0.024, 0.094, 0.012], [0.012, 0.006, 0.012]);
+  const core = coreBlob('#fff0c8', '#fffbe8', 0.05, 0.046, 0.022, 0.054);
+  return { outer, core };
+};
+
+BUILDERS.croissant = () => {
+  const outer = new THREE.Group();
+  const S = skin('croissant');
+  const cg = new THREE.Group();
+  cg.position.set(0, 0.03, 0);
+  cg.rotation.y = 0.3;
+  outer.add(cg);
+  const R = 0.056, tube = 0.022, arc = Math.PI * 1.32;
+  const body = new THREE.Mesh(new THREE.TorusGeometry(R, tube, 10, 30, arc), paint('#c98a44', S));
+  body.rotation.set(Math.PI / 2, 0, 1.57 - arc / 2);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  cg.add(body);
+  // rolled-dough ridges along the crescent, fatter in the middle
+  const roll = paint('#d1924a', skinVar('croissant', { rough: 0.52 }));
+  const ridgeMat = paint('#b97b3a', skinVar('croissant', { rough: 0.6 }));
+  const N = 7;
+  for (let i = 0; i < N; i++) {
+    const phi = 1.57 - arc / 2 + ((i + 0.5) / N) * arc;
+    const x = Math.cos(phi) * R, z = Math.sin(phi) * R;
+    const mid = 1 - Math.abs((i + 0.5) / N - 0.5) * 2;
+    const rr = 0.0225 + mid * 0.0065;
+    put(cg, G.sphereHi, paint(i % 2 ? '#d1924a' : '#c98a44', i % 2 ? roll : S), [x, 0, z], [rr * 1.04, rr * 0.92, rr * 1.12], [0, -phi, 0]);
+  }
+  // tapered tips curling in
+  for (const phi of [1.57 - arc / 2, 1.57 + arc / 2]) {
+    put(cg, G.sphere, ridgeMat, [Math.cos(phi) * R * 0.97, -0.003, Math.sin(phi) * R * 0.97], [0.0125, 0.012, 0.014]);
+  }
+  const core = coreBlob('#f6d48c', '#fff0c4', 0.05, 0.028, 0.036, 0.034, [
+    { x: 0.014, y: 0.004, z: 0.014, s: 0.007, color: '#e0a04a' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.onigiri = () => {
+  const outer = new THREE.Group();
+  const S = skin('onigiri');
+  const rice = {
+    rough: 0.72, clearcoat: 0.06, clearcoatRoughness: 0.46, envMapIntensity: 0.86,
+    map: detailTex('crumb', true), bumpMap: detailTex('pore'), bumpScale: 0.0035 * BUMP_GAIN,
+    roughnessMap: detailTex('pore'), sheen: 0.35, sheenColor: '#ffffff',
+  };
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.05, 0.012);
+  shape.lineTo(0, 0.094);
+  shape.lineTo(0.05, 0.012);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.026, bevelEnabled: true, bevelSize: 0.011, bevelThickness: 0.011,
+    bevelSegments: 3, curveSegments: 2, steps: 1,
+  });
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  geo.translate(0, -bb.min.y, -(bb.max.z + bb.min.z) / 2);
+  const body = new THREE.Mesh(geo, paint('#f7f1e4', rice));
+  body.castShadow = true;
+  body.receiveShadow = true;
+  outer.add(body);
+  // nori band wrapped around the bottom
+  put(outer, G.rounded4, paint('#20342a', {
+    rough: 0.36, clearcoat: 0.34, clearcoatRoughness: 0.24, envMapIntensity: 1.05,
+    map: detailTex('crumb', true), bumpMap: detailTex('fuzz'), bumpScale: 0.0016 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  }), [0, 0.033, 0], [0.036, 0.068, 0.051]);
+  // sesame seeds on the rice face
+  const ses = [[-0.022, 0.036], [0.024, 0.05], [0.002, 0.068], [-0.008, 0.024], [0.016, 0.022], [0.03, 0.03], [-0.03, 0.052]];
+  ses.forEach(([x, y], i) => {
+    put(outer, G.sphereLo, paint(i % 3 === 0 ? '#2b2118' : '#f3ead2', { rough: 0.5 }), [x, y, 0.0244], [0.0028, 0.0042, 0.0014], [0, 0, i * 0.5]);
+  });
+  const core = coreBlob('#fff6e6', '#ffffff', 0.044, 0.044, 0.022, 0.052, [
+    { x: 0, y: -0.004, z: 0.02, s: 0.012, color: '#e88a8a' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.takoyaki = () => {
+  const outer = new THREE.Group();
+  const S = skin('takoyaki');
+  put(outer, G.sphereHi, paint('#c98a45', S), [0, 0.054, 0], [0.056, 0.052, 0.056]);
+  const sauce = paint('#4a2618', { rough: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 1.45 });
+  const mk = (pts, r, mat) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map((q) => (q.isVector3 ? q : new THREE.Vector3(q[0], q[1], q[2]))));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 22, r, 6, false), mat);
+    m.castShadow = true;
+    outer.add(m);
+    return m;
+  };
+  mk([[-0.03, 0.092, 0.008], [-0.012, 0.103, 0.026], [0.014, 0.102, 0.022], [0.03, 0.092, 0.002]], 0.006, sauce);
+  mk([[-0.024, 0.098, -0.02], [-0.004, 0.105, -0.004], [0.02, 0.1, -0.016], [0.03, 0.086, -0.03]], 0.006, sauce);
+  const mayo = paint('#fff6e4', { rough: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.16, envMapIntensity: 1.2 });
+  const zig = [];
+  for (let i = 0; i <= 10; i++) {
+    const u = -0.034 + (i / 10) * 0.068;
+    zig.push(new THREE.Vector3(u, 0.106 - Math.abs(u) * 0.22, (i % 2 ? 1 : -1) * 0.013 + Math.sin(i) * 0.004));
+  }
+  mk(zig, 0.0032, mayo);
+  for (const [x, y, z, r] of [[0.004, 0.114, 0.004, 0.4], [-0.014, 0.112, -0.006, -0.3], [0.016, 0.11, -0.008, 0.9]]) {
+    put(outer, G.sphereLo, paint('#d8a882', { rough: 0.72 }), [x, y, z], [0.014, 0.0022, 0.008], [0.3, r, 0.2]);
+  }
+  for (const [x, z] of [[-0.02, 0.016], [0.024, 0.012], [0.002, 0.03]]) {
+    put(outer, G.sphereLo, paint('#3f6b34', { rough: 0.7 }), [x, 0.099, z], [0.005, 0.0015, 0.004]);
+  }
+  const core = coreBlob('#f6d48a', '#fff0c0', 0.046, 0.042, 0.046, 0.054, [
+    { x: 0.008, y: -0.004, z: 0.022, s: 0.011, color: '#d8563e' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.cupcake = () => {
+  const outer = new THREE.Group();
+  const paper = {
+    rough: 0.66, clearcoat: 0.06, clearcoatRoughness: 0.46, envMapIntensity: 0.82,
+    map: detailTex('stripe', true), bumpMap: detailTex('brushed'), bumpScale: 0.0014 * BUMP_GAIN,
+    roughnessMap: detailTex('brushed'),
+  };
+  put(outer, new THREE.CylinderGeometry(0.047, 0.036, 0.052, 22), paint('#f2c9b4', paper), [0, 0.028, 0]);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU;
+    put(outer, G.box, paint('#e8b8a0', { rough: 0.7 }), [Math.sin(a) * 0.041, 0.028, Math.cos(a) * 0.041], [0.003, 0.05, 0.006], [0, a, 0.05]);
+  }
+  const cream = {
+    rough: 0.36, clearcoat: 0.5, clearcoatRoughness: 0.16, envMapIntensity: 1.3,
+    bumpMap: detailTex('crumb'), bumpScale: 0.0012 * BUMP_GAIN, roughnessMap: detailTex('brushed'),
+  };
+  put(outer, G.sphereHi, paint('#fff1e6', cream), [0, 0.066, 0], [0.049, 0.024, 0.049]);
+  put(outer, G.sphereHi, paint('#ffe9dc', cream), [0.002, 0.086, 0.002], [0.039, 0.022, 0.039]);
+  put(outer, G.sphereHi, paint('#fff2e8', cream), [-0.001, 0.104, 0], [0.027, 0.019, 0.027]);
+  put(outer, G.sphere, paint('#fff4ec', cream), [0, 0.12, 0], [0.013, 0.016, 0.013]);
+  const cols = ['#ff7b8f', '#ffd35c', '#7fd0d8', '#b58fe0', '#8fce7c'];
+  const layers = [[0.044, 0.07], [0.032, 0.088], [0.02, 0.106]];
+  for (let i = 0; i < 15; i++) {
+    const [rr, yy] = layers[i % 3];
+    const a = i * 2.4 + 0.4;
+    put(outer, G.box, paint(cols[i % 5], { rough: 0.45 }),
+      [Math.cos(a) * rr, yy, Math.sin(a) * rr], [0.008, 0.0026, 0.0026], [a, a * 1.7, 0.6]);
+  }
+  put(outer, G.sphereHi, paint('#c2172c', { rough: 0.22, clearcoat: 0.7, clearcoatRoughness: 0.1, envMapIntensity: 1.4 }),
+    [0.002, 0.148, 0.002], [0.015, 0.014, 0.015]);
+  put(outer, G.cyl, paint('#5d7a35', { rough: 0.6 }), [0.004, 0.168, 0.002], [0.0022, 0.022, 0.0022], [0.1, 0, 0.2]);
+  const core = coreBlob('#ffe7d2', '#fff8ee', 0.04, 0.05, 0.04, 0.062, [
+    { x: 0.01, y: 0.012, z: 0.024, s: 0.009, color: '#f6a0ac' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.waffle = () => {
+  const outer = new THREE.Group();
+  const S = skin('waffle');
+  put(outer, G.rounded4, paint('#d9a04e', S), [0, 0.022, 0], [0.112, 0.036, 0.112]);
+  const dim = { rough: 0.62, bumpMap: detailTex('crumb'), bumpScale: 0.004 * BUMP_GAIN, roughnessMap: detailTex('brushed') };
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const x = -0.036 + c * 0.024, z = -0.036 + r * 0.024;
+      put(outer, G.sphereLo, paint('#a8702c', dim), [x, 0.0392, z], [0.0085, 0.0035, 0.0085]);
+    }
+  }
+  const syrup = paint('#c47a1e', { rough: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.45 });
+  const pts = [[-0.042, 0.042, 0.02], [-0.02, 0.045, -0.014], [0.006, 0.045, 0.018], [0.03, 0.045, -0.016], [0.046, 0.042, 0.01]]
+    .map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+  const drz = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 26, 0.0045, 6, false), syrup);
+  drz.castShadow = true;
+  outer.add(drz);
+  put(outer, G.rounded, paint('#ffd35c', {
+    rough: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 1.35,
+    bumpMap: detailTex('brushed'), bumpScale: 0.0008 * BUMP_GAIN, roughnessMap: detailTex('brushed'),
+  }), [0.012, 0.05, 0.014], [0.036, 0.013, 0.026], [0.02, 0.35, -0.05]);
+  const core = coreBlob('#f6dca0', '#fff4cc', 0.052, 0.03, 0.052, 0.03);
+  return { outer, core };
+};
+
+/* ---- new chilled drinks -------------------------------------------------- */
+
+BUILDERS.boba = () => {
+  const outer = new THREE.Group();
+  const cup = {
+    rough: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.55,
+    bumpMap: detailTex('drops'), bumpScale: 0.0008 * BUMP_GAIN, roughnessMap: detailTex('brushed'),
+  };
+  // clear bottom section with tapioca pearls
+  put(outer, new THREE.CylinderGeometry(0.033, 0.028, 0.032, 22, 1, true), paint('#efe4d2', {
+    rough: 0.10, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.6,
+    transparent: true, opacity: 0.62, side: 2,
+  }), [0, 0.017, 0]);
+  const pearl = paint('#3a2318', { rough: 0.24, clearcoat: 0.7, clearcoatRoughness: 0.14, envMapIntensity: 1.3 });
+  for (const [x, z, y, s] of [
+    [-0.012, 0.01, 0.013, 0.0075], [0.003, 0.016, 0.011, 0.007], [0.016, 0.004, 0.014, 0.0075],
+    [-0.005, -0.004, 0.012, 0.007], [-0.017, -0.007, 0.014, 0.0068], [0.01, -0.012, 0.013, 0.007],
+    [0.0, 0.005, 0.023, 0.0068], [-0.01, 0.003, 0.025, 0.0068], [0.007, 0.0, 0.025, 0.0065],
+  ]) put(outer, G.sphereLo, pearl, [x, y, z], [s, s, s]);
+  put(outer, new THREE.CylinderGeometry(0.038, 0.033, 0.086, 24), paint('#c8956a', cup), [0, 0.075, 0]);
+  put(outer, new THREE.CylinderGeometry(0.0392, 0.0374, 0.05, 24, 1, true),
+    new THREE.MeshStandardMaterial({ map: bobaLabel(), roughness: 0.58 }), [0, 0.082, 0]);
+  const lidMat = paint('#e9f1f2', {
+    rough: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.6,
+    transparent: true, opacity: 0.55, side: 2,
+  });
+  put(outer, G.cyl, paint('#eef4f4', { rough: 0.16, clearcoat: 0.9, clearcoatRoughness: 0.08, envMapIntensity: 1.5 }), [0, 0.121, 0], [0.040, 0.006, 0.040]);
+  put(outer, new THREE.SphereGeometry(1, 18, 10, 0, TAU, 0, Math.PI / 2), lidMat, [0, 0.124, 0], [0.038, 0.018, 0.038]);
+  put(outer, G.cyl, paint('#e8665f', { rough: 0.34, clearcoat: 0.4, clearcoatRoughness: 0.2, envMapIntensity: 1.2 }),
+    [0.011, 0.155, 0.004], [0.005, 0.082, 0.005], [0.08, 0, -0.22]);
+  const core = coreBlob('#d9b38c', '#f3dcc2', 0.032, 0.06, 0.032, 0.072, [
+    { x: 0.007, y: -0.03, z: 0.018, s: 0.008, color: '#3a2318' },
+  ]);
+  return { outer, core };
+};
+
+BUILDERS.icecream = () => {
+  const outer = new THREE.Group();
+  const choc = {
+    rough: 0.26, clearcoat: 0.62, clearcoatRoughness: 0.16, envMapIntensity: 1.28,
+    map: detailTex('crumb', true), bumpMap: detailTex('pore'), bumpScale: 0.0022 * BUMP_GAIN,
+    roughnessMap: detailTex('pore'),
+  };
+  put(outer, G.rounded, paint('#d9b98a', {
+    rough: 0.72, bumpMap: detailTex('fuzz'), bumpScale: 0.0018 * BUMP_GAIN, roughnessMap: detailTex('fuzz'),
+  }), [0, 0.03, 0], [0.018, 0.062, 0.008]);
+  put(outer, G.rounded4, paint('#4e2c1c', choc), [0, 0.115, 0], [0.066, 0.118, 0.034]);
+  const dz = paint('#7a4a2a', { rough: 0.2, clearcoat: 0.9, clearcoatRoughness: 0.08, envMapIntensity: 1.4 });
+  const mk = (pts) => {
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]))), 20, 0.0042, 6, false), dz);
+    m.castShadow = true;
+    outer.add(m);
+  };
+  mk([[-0.026, 0.16, 0.018], [-0.008, 0.14, 0.02], [0.012, 0.122, 0.02], [0.026, 0.1, 0.018]]);
+  mk([[-0.026, 0.115, 0.019], [-0.006, 0.1, 0.02], [0.014, 0.088, 0.019], [0.028, 0.072, 0.017]]);
+  for (const [x, y, z, r] of [[-0.02, 0.168, 0.018, 0.3], [0.018, 0.17, 0.018, -0.4], [0.004, 0.075, 0.019, 0.7]]) {
+    put(outer, G.sphereLo, paint('#e6c48a', { rough: 0.6 }), [x, y, z], [0.008, 0.004, 0.005], [0, 0, r]);
+  }
+  const core = coreBlob('#fff2d8', '#fffbea', 0.04, 0.056, 0.022, 0.115);
+  return { outer, core };
+};
+
+BUILDERS.orangejuice = () => {
+  const outer = new THREE.Group();
+  const paper = {
+    rough: 0.42, clearcoat: 0.32, clearcoatRoughness: 0.24, envMapIntensity: 1.05,
+    bumpMap: detailTex('crumb'), bumpScale: 0.0010 * BUMP_GAIN, roughnessMap: detailTex('brushed'),
+  };
+  put(outer, G.rounded4, paint('#ffb13c', paper), [0, 0.056, 0], [0.064, 0.104, 0.064]);
+  put(outer, G.plane, new THREE.MeshStandardMaterial({ map: orangeJuiceLabel(), roughness: 0.5 }), [0, 0.056, 0.0326], [0.056, 0.084, 1]);
+  // gable roof: two panels meeting at a ridge
+  put(outer, G.box, paint('#ffc45c', paper), [-0.016, 0.127, 0], [0.05, 0.004, 0.066], [0, 0, -0.87]);
+  put(outer, G.box, paint('#ffc45c', paper), [0.016, 0.127, 0], [0.05, 0.004, 0.066], [0, 0, 0.87]);
+  put(outer, G.box, paint('#f0a232', paper), [0, 0.146, 0], [0.008, 0.008, 0.068]);
+  // screw cap and a short straw
+  put(outer, G.cyl, paint('#f7f3ea', { rough: 0.4, clearcoat: 0.3 }), [0.0, 0.152, 0.024], [0.011, 0.007, 0.011]);
+  put(outer, G.cyl, paint('#f5f0e6', { rough: 0.42, clearcoat: 0.35 }), [0.016, 0.18, 0.006], [0.0032, 0.07, 0.0032], [0.12, 0, -0.3]);
+  const core = coreBlob('#ffb347', '#ffe0a0', 0.03, 0.05, 0.03, 0.06);
+  return { outer, core };
+};
+
+BUILDERS.coconut = () => {
+  const outer = new THREE.Group();
+  const S = {
+    rough: 0.5, clearcoat: 0.26, clearcoatRoughness: 0.36, envMapIntensity: 0.98,
+    map: detailTex('stripe', true), bumpMap: detailTex('fuzz'), bumpScale: 0.0035 * BUMP_GAIN,
+    roughnessMap: detailTex('fuzz'), sheen: 0.30, sheenColor: '#eef6d8',
+  };
+  put(outer, G.sphereHi, paint('#cfe0b0', S), [0, 0.06, 0], [0.06, 0.062, 0.06]);
+  put(outer, G.cyl, paint('#f4f0dc', { rough: 0.55, bumpMap: detailTex('brushed'), bumpScale: 0.002 * BUMP_GAIN }), [0, 0.118, 0], [0.03, 0.014, 0.03]);
+  put(outer, G.cyl, paint('#e4dcc0', { rough: 0.6 }), [0, 0.126, 0], [0.026, 0.005, 0.026]);
+  put(outer, G.cyl, paint('#fbf8ea', { rough: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.2 }), [0, 0.13, 0], [0.019, 0.004, 0.019]);
+  put(outer, new THREE.TorusGeometry(0.031, 0.005, 6, 20), paint('#b8cf96', { rough: 0.55 }), [0, 0.112, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
+  put(outer, G.cyl, paint('#ff9fb0', { rough: 0.36, clearcoat: 0.4, clearcoatRoughness: 0.18, envMapIntensity: 1.2 }),
+    [0.008, 0.17, 0.004], [0.0045, 0.078, 0.0045], [0.08, 0, -0.16]);
+  const core = coreBlob('#f7fbf2', '#ffffff', 0.048, 0.05, 0.048, 0.062, [
+    { x: 0.01, y: 0.01, z: 0.028, s: 0.008, color: '#e6f2e0' },
+  ]);
   return { outer, core };
 };
 

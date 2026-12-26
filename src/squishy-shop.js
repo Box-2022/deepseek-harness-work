@@ -18,6 +18,8 @@ const CHARGE_MS = 900;
 const CRIT_FROM = 0.58; // 0.58–0.82 of the charge = crisp timing window
 const CRIT_TO = 0.82;
 const MIN_HOLD = 0.045; // a quick tap still chips the exact pressed spot
+const TOSS_AT = 10; // crisp % at or below which the rest may be thrown away
+const TOSS_WINDUP = 170; // ms of back-swing before the throw
 const byId = new Map(PRODUCTS.map((p) => [p.id, p]));
 const SERIF = '"Songti SC", "STSong", "Noto Serif SC", Georgia, serif';
 const SANS = '"Avenir Next Condensed", "Avenir Next", "Helvetica Neue", "PingFang SC", sans-serif';
@@ -241,6 +243,28 @@ function playBreak() {
   ping(a, { when: 0.04, dur: 0.15, freq: 1650, freq2: 680, vol: 0.035, type: 'triangle' });
 }
 
+function playWhoosh() {
+  const a = unlockAudio();
+  if (!a) return;
+  noiseBurst(a, { dur: 0.24, vol: 0.075, freq: 640, q: 0.55, rate: 1.6, type: 'bandpass' });
+  ping(a, { dur: 0.18, freq: 300, freq2: 640, vol: 0.03, type: 'triangle' });
+}
+
+function playBinHit() {
+  const a = unlockAudio();
+  if (!a) return;
+  ping(a, { dur: 0.2, freq: 148, freq2: 60, vol: 0.16, type: 'sine' });
+  noiseBurst(a, { dur: 0.16, vol: 0.12, freq: 430, q: 0.5, type: 'lowpass', rate: 0.7 });
+  noiseBurst(a, { when: 0.03, dur: 0.09, vol: 0.07, freq: 2400, q: 0.9, rate: 1.4 });
+  for (let i = 0; i < 3; i++) {
+    noiseBurst(a, {
+      when: 0.08 + i * 0.05, dur: 0.05,
+      vol: Math.max(0.015, 0.05 - i * 0.012),
+      freq: 1600 + Math.random() * 1200, q: 1.1, rate: 1.3,
+    });
+  }
+}
+
 function playSquish(kind = 'cream', strength = 1) {
   const a = unlockAudio();
   if (!a) return;
@@ -349,6 +373,10 @@ export function createSquishyShop({
     'int_gondola_marker_text',
     'int_freezer_label',
     'int_freezer_text',
+    // lift the closed glass lid off the dessert chest so the sweets sit in an
+    // open chilled tray instead of being hidden under a glowing pane
+    'int_freezer_glass',
+    'int_freezer_glow',
   ]);
   const fridgeBox = new THREE.Box3();
   const fridgeCenter = new THREE.Vector3();
@@ -573,13 +601,13 @@ export function createSquishyShop({
 
   // Fruit — left wall shelf (faces +x). 8 columns × 4 levels = 32.
   {
-    const ids = ['mandarin', 'peach', 'strawberry', 'grapes', 'greenapple', 'lemon'];
+    const ids = ['mandarin', 'peach', 'strawberry', 'grapes', 'greenapple', 'lemon', 'watermelon', 'pineapple', 'banana', 'avocado', 'cherry'];
     const levels = [1.012, 1.36, 1.711, 2.058];
     let n = 0;
     for (let lv = 0; lv < levels.length; lv++) {
       for (let c = 0; c < 8; c++) {
         const z = -4.5 + c * 0.27;
-        const id = ids[(c + lv) % ids.length];
+        const id = ids[(lv * 8 + c) % ids.length];
         addPlacement(id, -5.225, levels[lv], z, Math.PI / 2 + jitter(n++), { layout: 'orchard' });
       }
     }
@@ -587,7 +615,7 @@ export function createSquishyShop({
 
   // Veg — central gondola, both sides. 8 columns × 3 levels × 2 = 48.
   {
-    const ids = ['tomato', 'lettuce', 'cucumber', 'carrot', 'onion', 'corn'];
+    const ids = ['tomato', 'lettuce', 'cucumber', 'carrot', 'onion', 'corn', 'pumpkin', 'eggplant', 'mushroom', 'bellpepper', 'broccoli'];
     const levels = [1.023, 1.372, 1.714];
     let n = 0;
     for (let side = 0; side < 2; side++) {
@@ -596,7 +624,7 @@ export function createSquishyShop({
       for (let lv = 0; lv < levels.length; lv++) {
         for (let c = 0; c < 8; c++) {
           const x = -4.12 + c * 0.7;
-          const id = ids[(c + lv * 2 + side) % ids.length];
+          const id = ids[(side * 24 + lv * 8 + c) % ids.length];
           addPlacement(id, x, levels[lv], z, baseRot + jitter(n++), { layout: 'garden' });
         }
       }
@@ -605,27 +633,27 @@ export function createSquishyShop({
 
   // Sweets — freezer island. 7 columns × 2 rows = 14.
   {
-    const ids = ['creamcup', 'pudding', 'sandwich', 'donut', 'eggtart', 'daifuku'];
+    const ids = ['creamcup', 'pudding', 'sandwich', 'donut', 'eggtart', 'daifuku', 'toast', 'croissant', 'onigiri', 'takoyaki', 'cupcake', 'waffle'];
     const xs = [-1.85, -1.59, -1.33, -1.07, -0.81, -0.55, -0.29];
     const zs = [-1.39, -0.97];
     let n = 0;
     for (let r = 0; r < 2; r++) {
       for (let c = 0; c < 7; c++) {
-        const id = ids[(c + r * 3) % ids.length];
-        addPlacement(id, xs[c], 1.2, zs[r], jitter(n++), { layout: 'dessert' });
+        const id = ids[(r * 7 + c) % ids.length];
+        addPlacement(id, xs[c], 1.228, zs[r], jitter(n++), { layout: 'dessert' });
       }
     }
   }
 
   // Chilled — one bay of the glass fridge. 7 columns × 4 levels = 28.
   {
-    const ids = ['peachsoda', 'seasalt', 'matchamilk', 'icedcoffee', 'berrysoda', 'lacto'];
+    const ids = ['peachsoda', 'seasalt', 'matchamilk', 'icedcoffee', 'berrysoda', 'lacto', 'boba', 'icecream', 'orangejuice', 'coconut'];
     const xs = [-2.94, -2.79, -2.64, -2.49, -2.34, -2.19, -2.04];
     const levels = [1.16, 1.58, 2.0, 2.42];
     let n = 0;
     for (let lv = 0; lv < levels.length; lv++) {
       for (let c = 0; c < 7; c++) {
-        const id = ids[(c + lv * 2) % ids.length];
+        const id = ids[(lv * 7 + c) % ids.length];
         addPlacement(id, xs[c], levels[lv], -5.9, jitter(n++), { layout: 'chill' });
       }
     }
@@ -838,7 +866,8 @@ export function createSquishyShop({
      the rest of the original product keeps rendering untouched.  The same
      tear discs are mirrored in JS so a second press falls through the hole
      onto the soft filling instead of hitting dead skin. */
-  const MAX_TEARS = 10;
+  const MAX_TEARS = 32;
+  const TEAR_SAMPLES = 1600;
   const UP_AXIS = new THREE.Vector3(0, 1, 0);
   const RIGHT_AXIS = new THREE.Vector3(1, 0, 0);
 
@@ -855,14 +884,31 @@ export function createSquishyShop({
     return { t, b };
   }
 
+  /* Tears are ellipses on the skin: `e` stretches the hole along the product's
+     long axis (root-local unit vector `g`) so a bottle, can or carrot opens a
+     tall oval window instead of a band wrapping around its narrow body.
+     e = 1 is a plain disc. The same warp runs in the shader and in JS. */
+  const TMP_REL = new THREE.Vector3();
+  function tearRel(t, local, out) {
+    out.set(local.x - t.p.x, local.y - t.p.y, local.z - t.p.z);
+    if (t.e > 1.0001) {
+      const along = out.x * t.g.x + out.y * t.g.y + out.z * t.g.z;
+      const k = 1 / t.e - 1;
+      out.x += k * along * t.g.x;
+      out.y += k * along * t.g.y;
+      out.z += k * along * t.g.z;
+    }
+    return out;
+  }
+
   function insideTears(tears, local) {
     for (const t of tears) {
-      const dx = local.x - t.p.x, dy = local.y - t.p.y, dz = local.z - t.p.z;
-      const d = Math.hypot(dx, dy, dz);
+      const rel = tearRel(t, local, TMP_REL);
+      const d = rel.length();
       if (d > t.r * 1.05) continue;
       const ang = Math.atan2(
-        dx * t.b.x + dy * t.b.y + dz * t.b.z,
-        dx * t.t.x + dy * t.t.y + dz * t.t.z,
+        rel.x * t.b.x + rel.y * t.b.y + rel.z * t.b.z,
+        rel.x * t.t.x + rel.y * t.t.y + rel.z * t.t.z,
       );
       if (d < tearRagged(t, ang)) return true;
     }
@@ -878,9 +924,11 @@ export function createSquishyShop({
       if (t) {
         uni.uTearDisc.value[i].set(t.p.x, t.p.y, t.p.z, t.r);
         uni.uTearAxis.value[i].set(t.n.x, t.n.y, t.n.z, t.phase);
+        uni.uTearBasis.value[i].set(t.g.x, t.g.y, t.g.z, t.e);
       } else {
         uni.uTearDisc.value[i].set(0, 0, 0, 0);
         uni.uTearAxis.value[i].set(0, 0, 1, 0);
+        uni.uTearBasis.value[i].set(1, 0, 0, 1);
       }
     }
   }
@@ -894,6 +942,7 @@ export function createSquishyShop({
       uTearInv: { value: new THREE.Matrix4() },
       uTearDisc: { value: Array.from({ length: MAX_TEARS }, () => new THREE.Vector4(0, 0, 0, 0)) },
       uTearAxis: { value: Array.from({ length: MAX_TEARS }, () => new THREE.Vector4(0, 0, 1, 0)) },
+      uTearBasis: { value: Array.from({ length: MAX_TEARS }, () => new THREE.Vector4(1, 0, 0, 1)) },
       uTearCount: { value: 0 },
     };
     const clones = new Map();
@@ -905,6 +954,11 @@ export function createSquishyShop({
     p.root.updateWorldMatrix(true, true);
     p.decor = [];
     p.detached = [];
+    p.tearMeshes = [];
+    p.decorSet = new WeakSet();
+    const warp = `vec4 bs = uTearBasis[i];
+    rel += ((1.0 / bs.w) - 1.0) * dot(rel, bs.xyz) * bs.xyz;`;
+    const raggedExpr = 'disc.w * (0.88 + 0.085 * sin(ang * 5.0 + ph) + 0.055 * sin(ang * 9.0 - ph * 1.3) + 0.035 * sin(ang * 15.0 + ph * 0.7))';
     p.shell.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       // seeds, leaves, stems and crust pearls are decorations: they are never
@@ -914,17 +968,20 @@ export function createSquishyShop({
       if (sizeTmp.length() < maxDim * 0.4) {
         boxTmp.getCenter(decoCentre).applyMatrix4(uni.uTearInv.value);
         p.decor.push({ mesh: o, p: decoCentre.clone(), r: sizeTmp.length() * 0.5 });
+        p.decorSet.add(o);
         return;
       }
-      const key = `${o.material.uuid}|big`;
-      let mat = clones.get(key);
-      if (!mat) {
-        restore.push({ mesh: o, material: o.material });
-        mat = o.material.clone();
+      p.tearMeshes.push(o);
+      const cloneOf = (src) => {
+        const key = `${src.uuid}|big`;
+        let mat = clones.get(key);
+        if (mat) return mat;
+        mat = src.clone();
         mat.onBeforeCompile = (shader) => {
           shader.uniforms.uTearInv = uni.uTearInv;
           shader.uniforms.uTearDisc = uni.uTearDisc;
           shader.uniforms.uTearAxis = uni.uTearAxis;
+          shader.uniforms.uTearBasis = uni.uTearBasis;
           shader.uniforms.uTearCount = uni.uTearCount;
           shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vTearWorld;')
@@ -935,6 +992,7 @@ varying vec3 vTearWorld;
 uniform mat4 uTearInv;
 uniform vec4 uTearDisc[${MAX_TEARS}];
 uniform vec4 uTearAxis[${MAX_TEARS}];
+uniform vec4 uTearBasis[${MAX_TEARS}];
 uniform int uTearCount;`)
             .replace('#include <color_fragment>', `#include <color_fragment>
 {
@@ -945,13 +1003,14 @@ uniform int uTearCount;`)
     if (i >= uTearCount) break;
     vec4 disc = uTearDisc[i];
     vec3 rel = rp - disc.xyz;
+    ${warp}
     if (dot(rel, rel) > disc.w * disc.w * 1.6) continue;
     vec3 nrm = normalize(uTearAxis[i].xyz);
     vec3 tng = abs(nrm.y) < 0.9 ? normalize(cross(nrm, vec3(0.0, 1.0, 0.0))) : normalize(cross(nrm, vec3(1.0, 0.0, 0.0)));
     vec3 bin = cross(nrm, tng);
     float ang = atan(dot(rel, bin), dot(rel, tng) + 1e-5);
     float ph = uTearAxis[i].w;
-    float rr = disc.w * (0.88 + 0.085 * sin(ang * 5.0 + ph) + 0.055 * sin(ang * 9.0 - ph * 1.3) + 0.035 * sin(ang * 15.0 + ph * 0.7));
+    float rr = ${raggedExpr};
     float d = length(rel);
     rim = max(rim, 1.0 - smoothstep(rr, rr + 0.0052, d));
   }
@@ -964,22 +1023,26 @@ uniform int uTearCount;`)
     if (i >= uTearCount) break;
     vec4 disc = uTearDisc[i];
     vec3 rel = tp - disc.xyz;
+    ${warp}
     if (dot(rel, rel) > disc.w * disc.w * 1.15) continue;
     vec3 nrm = normalize(uTearAxis[i].xyz);
     vec3 tng = abs(nrm.y) < 0.9 ? normalize(cross(nrm, vec3(0.0, 1.0, 0.0))) : normalize(cross(nrm, vec3(1.0, 0.0, 0.0)));
     vec3 bin = cross(nrm, tng);
     float ang = atan(dot(rel, bin), dot(rel, tng) + 1e-5);
     float ph = uTearAxis[i].w;
-    float rr = disc.w * (0.88 + 0.085 * sin(ang * 5.0 + ph) + 0.055 * sin(ang * 9.0 - ph * 1.3) + 0.035 * sin(ang * 15.0 + ph * 0.7));
+    float rr = ${raggedExpr};
     if (length(rel) < rr) discard;
   }
 }`);
         };
-        mat.customProgramCacheKey = () => 'crisp-tear-v1';
+        mat.customProgramCacheKey = () => 'crisp-tear-v2';
         mat.needsUpdate = true;
         clones.set(key, mat);
-      }
-      o.material = mat;
+        return mat;
+      };
+      restore.push({ mesh: o, material: o.material });
+      // some shells use a material array (e.g. a watermelon slice: rind + flesh faces)
+      o.material = Array.isArray(o.material) ? o.material.map(cloneOf) : cloneOf(o.material);
     });
     p.tearUni = uni;
     p.tearMats = [...clones.values()];
@@ -989,22 +1052,23 @@ uniform int uTearCount;`)
     return uni;
   }
 
-  /* Surface area of the shell (root-local units) so a tear can be measured as
-     a share of the whole skin regardless of product size. */
-  const surfaceAreaCache = new Map();
-  function shellAreaOf(p) {
-    const cached = surfaceAreaCache.get(p.id);
-    if (cached !== undefined) return cached;
+  /* How much crisp skin is left is measured, not guessed: the tearable shell
+     surface is sampled with TEAR_SAMPLES area-weighted points, and a skin
+     share counts as gone only when a tear actually covers it. `crisp` is the
+     share of points still covered by skin, so the HUD readout matches what is
+     still visible (and can be bitten off) until nothing is left. */
+  function buildSamples(p) {
+    if (p.samples) return p.samples;
     p.root.updateWorldMatrix(true, true);
     const inv = new THREE.Matrix4().copy(p.root.matrixWorld).invert();
     const mat = new THREE.Matrix4();
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
     const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+    const tris = [];
     let total = 0;
-    p.shell.traverse((o) => {
-      if (!o.isMesh || !o.geometry) return;
-      const pos = o.geometry.getAttribute('position');
-      if (!pos) return;
+    for (const o of p.tearMeshes || []) {
+      const pos = o.geometry && o.geometry.getAttribute('position');
+      if (!pos) continue;
       mat.multiplyMatrices(inv, o.matrixWorld);
       const idx = o.geometry.index;
       const count = idx ? idx.count : pos.count;
@@ -1014,11 +1078,72 @@ uniform int uTearCount;`)
         c.fromBufferAttribute(pos, idx ? idx.getX(k + 2) : k + 2).applyMatrix4(mat);
         ab.subVectors(b, a);
         ac.subVectors(c, a);
-        total += ab.cross(ac).length() * 0.5;
+        const area = ab.cross(ac).length() * 0.5;
+        if (area < 1e-10) continue;
+        total += area;
+        tris.push({ a: a.clone(), b: b.clone(), c: c.clone(), acc: total });
       }
-    });
-    surfaceAreaCache.set(p.id, total);
-    return total;
+    }
+    const samples = new Float32Array(TEAR_SAMPLES * 3);
+    if (tris.length && total > 0) {
+      let seed = (0x9e3779b1 ^ ((p.index + 1) * 2654435761)) >>> 0;
+      const rnd = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let i = 0; i < TEAR_SAMPLES; i++) {
+        const target = rnd() * total;
+        let lo = 0, hi = tris.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (tris[mid].acc < target) lo = mid + 1; else hi = mid;
+        }
+        const tr = tris[lo];
+        let u = rnd(), v = rnd();
+        if (u + v > 1) { u = 1 - u; v = 1 - v; }
+        samples[i * 3] = tr.a.x + (tr.b.x - tr.a.x) * u + (tr.c.x - tr.a.x) * v;
+        samples[i * 3 + 1] = tr.a.y + (tr.b.y - tr.a.y) * u + (tr.c.y - tr.a.y) * v;
+        samples[i * 3 + 2] = tr.a.z + (tr.b.z - tr.a.z) * u + (tr.c.z - tr.a.z) * v;
+      }
+    }
+    p.shellArea = total;
+    p.samples = samples;
+    return samples;
+  }
+
+  const COV_P = new THREE.Vector3();
+  function updateCoverage(p) {
+    const samples = buildSamples(p);
+    const tears = p.tears || [];
+    let left = 0;
+    if (!tears.length) {
+      left = TEAR_SAMPLES;
+    } else {
+      for (let i = 0; i < TEAR_SAMPLES; i++) {
+        COV_P.set(samples[i * 3], samples[i * 3 + 1], samples[i * 3 + 2]);
+        if (!insideTears(tears, COV_P)) left++;
+      }
+    }
+    const remaining = left / TEAR_SAMPLES;
+    p.openedArea = clamp(1 - remaining, 0, 1);
+    p.remaining = remaining;
+    if (remaining <= 0.01) {
+      p.crisp = 0;
+      p.state = 'broken';
+      // anything still hanging on the last skin falls off with it
+      if (p.decor) {
+        for (const d of p.decor) {
+          if (!d.mesh.visible) continue;
+          d.mesh.visible = false;
+          p.detached.push({ p: d.p.clone(), size: d.r });
+        }
+      }
+      return;
+    }
+    p.crisp = clamp(100 * remaining, 1, 100);
+    p.state = !tears.length ? 'intact'
+      : p.crisp <= TOSS_AT ? 'broken'
+        : remaining > 0.55 ? 'cracked' : 'critical';
   }
 
   /* ---------- Soft filling body (local bulge through tears + kneading dent) */
@@ -1098,7 +1223,14 @@ uniform int uTearCount;`)
         let dx = 0, dy = 0, dz = 0;
         for (let j = 0; j < tears.length; j++) {
           const b = tears[j];
-          const ex = x - b.p.x, ey = y - b.p.y, ez = z - b.p.z;
+          let ex = x - b.p.x, ey = y - b.p.y, ez = z - b.p.z;
+          if (b.e > 1.0001) {
+            const along = ex * b.g.x + ey * b.g.y + ez * b.g.z;
+            const kk = 1 / b.e - 1;
+            ex += kk * along * b.g.x;
+            ey += kk * along * b.g.y;
+            ez += kk * along * b.g.z;
+          }
           const d2 = ex * ex + ey * ey + ez * ez;
           const s2 = b.sigma * b.sigma;
           if (d2 > s2 * 7.5) continue;
@@ -1180,9 +1312,10 @@ uniform int uTearCount;`)
     p.root.updateWorldMatrix(true, true);
     probeInv.copy(p.root.matrixWorld).invert();
     let best = null;
-    const shellHits = rc.intersectObject(p.shell, true);
+    const shellHits = p.shell.visible ? rc.intersectObject(p.shell, true) : [];
     for (const h of shellHits) {
       if (!h.object.isMesh || !h.object.visible) continue;
+      if (p.decorSet && p.decorSet.has(h.object)) continue;
       const local = probeV.copy(h.point).applyMatrix4(probeInv).clone();
       if (p.tears && p.tears.length && insideTears(p.tears, local)) continue;
       let nrm;
@@ -1246,23 +1379,68 @@ uniform int uTearCount;`)
     };
   }
 
-  /* Tall bottles, cans and carrots wrap a round tear all the way around the
-     body; flat tarts and doughnuts read badly when a tear reaches the fluted
-     rim. Both get a tighter cap, measured from the filling footprint. */
-  function tearLimit(p, m) {
-    const wide = Math.max(m.size.x, m.size.z);
-    const tall = m.size.y > 1.35 * wide;
-    const flat = !tall && m.size.y < 0.55 * wide;
-    const foot = Math.max(p.coreBox.half.x, p.coreBox.half.z);
-    return { tall, flat, radius: foot * (tall ? 0.45 : flat ? 0.58 : 0.8) };
+  /* Tall bottles, cans, carrots and cucumbers get a tall oval tear (e > 1)
+     so the hole never wraps around their narrow body; flat tarts/doughnuts
+     keep their tears on the filling disk; round products use round tears.
+     Every tear is sized to remove `frac` of the remaining tearable skin. */
+  function tearShape(p, m, frac) {
+    const sz = [m.size.x, m.size.y, m.size.z];
+    const wide = Math.max(sz[0], sz[2]);
+    const narrow = Math.min(sz[0], sz[2]);
+    const tall = sz[1] > 1.3 * wide;
+    let minAxis = 0;
+    if (sz[1] < sz[minAxis]) minAxis = 1;
+    if (sz[2] < sz[minAxis]) minAxis = 2;
+    const maxS = Math.max(sz[0], sz[1], sz[2]);
+    // flat = one thin axis (could be y for tarts, z for upright slices / onigiri)
+    const flat = !tall && sz[minAxis] < 0.55 * maxS;
+    const ch = p.coreBox.half;
+    const cv = [ch.x, ch.y, ch.z];
+    let foot;
+    if (flat) {
+      const others = [0, 1, 2].filter((i) => i !== minAxis);
+      foot = Math.max(cv[others[0]], cv[others[1]]);
+    } else {
+      foot = Math.max(cv[0], cv[2]);
+    }
+    const area = Math.max(1e-6, p.shellArea || 0.05);
+    const e = tall ? clamp((0.9 * sz[1]) / wide, 1.0, 2.2) : 1;
+    const g = new THREE.Vector3(0, tall ? 1 : 0, 0);
+    const rArea = Math.sqrt((frac * area) / (0.9 * Math.PI * e));
+    const cap = tall ? 0.4 * narrow : flat ? 0.85 * foot : 0.34 * narrow;
+    return { tall, flat, thinAxis: flat ? minAxis : -1, e, g, foot, r: Math.max(0.008, Math.min(rArea, cap)) };
   }
 
-  function addLocalTear(p, local, normal, radius, now) {
+  /* Keep flat-top tears on the filling disk: the two axes in the thin plane
+     are clamped around the product centre so a tear never reaches a fluted
+     rim or a slice's green rind. */
+  function clampFlatTarget(shape, m, target, normal) {
+    if (!shape.flat) return;
+    const a = shape.thinAxis;
+    const nrm = a === 0 ? normal.x : a === 1 ? normal.y : normal.z;
+    if (Math.abs(nrm) <= 0.5) return;
+    const c = [m.center.x, m.center.y, m.center.z];
+    const t = [target.x, target.y, target.z];
+    const others = [0, 1, 2].filter((i) => i !== a);
+    const i0 = others[0], i1 = others[1];
+    const lim = shape.foot * 0.8;
+    const d0 = t[i0] - c[i0], d1 = t[i1] - c[i1];
+    const rr = Math.hypot(d0, d1);
+    if (rr > lim) {
+      t[i0] = c[i0] + (d0 / rr) * lim;
+      t[i1] = c[i1] + (d1 / rr) * lim;
+      target.set(t[0], t[1], t[2]);
+    }
+  }
+
+  function addLocalTear(p, local, normal, radius, now, shape = null) {
     ensureTearUniforms(p);
     ensureSoftBody(p);
     if (!p.tears) p.tears = [];
     const n = normal.clone().normalize();
-    let T = null, deltaArea = 0;
+    const e = shape ? shape.e : 1;
+    const g = shape ? shape.g.clone() : new THREE.Vector3(0, 1, 0);
+    let T = null;
     if (p.tears.length >= MAX_TEARS) {
       // list is full: grow the tear closest to this press instead of adding one
       let best = Infinity;
@@ -1270,16 +1448,12 @@ uniform int uTearCount;`)
         const d = q.p.distanceToSquared(local);
         if (d < best) { best = d; T = q; }
       }
-      const r0 = T.r;
-      T.r = Math.min(r0 * 1.4, radius * 1.3);
-      deltaArea = Math.PI * (T.r * T.r - r0 * r0) * 0.9;
+      T.r = Math.min(T.r * 1.35, radius * 1.25);
     } else {
       const { t, b } = tangentBasis(n);
-      T = { p: local.clone(), n, t, b, r: radius, phase: p.hits * 1.7 + p.index * 0.618 };
+      T = { p: local.clone(), n, t, b, r: radius, e, g, phase: p.hits * 1.7 + p.index * 0.618 };
       p.tears.push(T);
-      deltaArea = Math.PI * radius * radius * 0.9;
     }
-    p.removedArea = (p.removedArea || 0) + Math.max(0, deltaArea);
     pushTearUniform(p);
 
     // seeds, leaves, stems and crust pearls inside the tear come off with it
@@ -1308,27 +1482,12 @@ uniform int uTearCount;`)
     const sigma = Math.max(radius * 0.72, 0.01);
     const amp = gap * 0.34;
     if (!p.bulges) p.bulges = [];
-    p.bulges.push({ p: local.clone().addScaledVector(n, -gap), n, sigma, amp, t0: now });
-    if (p.bulges.length > 10) p.bulges.shift();
+    p.bulges.push({ p: local.clone().addScaledVector(n, -gap), n, sigma, amp, t0: now, e, g });
+    if (p.bulges.length > 14) p.bulges.shift();
     p.core.visible = true;
     p.tearCount = (p.tearCount || 0) + 1;
     p.lastTear = local.clone();
     return T;
-  }
-
-  function updateCrackState(p) {
-    const area = shellAreaOf(p);
-    p.openedArea = clamp((p.removedArea || 0) / area, 0, 1);
-    const progress = clamp(p.progress || 0, 0, 1);
-    if (progress >= 0.999) {
-      p.crisp = 0;
-      p.state = 'broken';
-      return;
-    }
-    p.crisp = clamp(100 * (1 - progress), 1, 100);
-    p.state = !p.tears || p.tears.length === 0 ? 'intact'
-      : progress < 0.53 ? 'cracked'
-        : 'critical';
   }
 
   function disposeTears(p) {
@@ -1353,18 +1512,24 @@ uniform int uTearCount;`)
       for (const d of p.decor) d.mesh.visible = true;
     }
     p.decor = null;
+    p.decorSet = null;
     p.detached = [];
+    p.tearMeshes = null;
+    p.samples = null;
+    p.shellArea = 0;
     p.progress = 0;
+    p.remaining = 1;
+    p.brokenCounted = false;
     p.core.visible = false;
     p.core.scale.setScalar(1);
     p.tears = [];
     p.bulges = [];
     p.knead = null;
-    p.removedArea = 0;
     p.openedArea = 0;
     p.tearCount = 0;
     p.lastTear = null;
     p.coreBox = null;
+    p.holdRot = { yaw: 0, pitch: 0 };
   }
 
   /* ---------- State ---------- */
@@ -1382,6 +1547,9 @@ uniform int uTearCount;`)
     pointerDrag: null,
     aimNdc: new THREE.Vector2(0, 0),
     heldHit: null,
+    pressStart: null,
+    rotating: null,
+    binKick: null,
   };
   let toastTimer = 0;
   let uiTimer = 0;
@@ -1413,11 +1581,11 @@ uniform int uTearCount;`)
     if (!el.card) return;
     if (!p) {
       el.cat.textContent = 'CRISP LAB · 脆皮小铺';
-      el.code.textContent = '24 FLAVOURS';
+      el.code.textContent = `${PRODUCTS.length} FLAVOURS`;
       el.name.textContent = '货架上的小东西';
       el.en.textContent = 'PICK · HOLD · RELEASE';
-      el.spec.textContent = '24 款脆皮捏捏 · 全部可以捏';
-      el.note.textContent = '走近货架，对准一样东西，按左键把它拿起来。拿在手里点哪捏哪，壳会从指下的地方裂开；碎开后丢进门口的脆屑回收桶。';
+      el.spec.textContent = `${PRODUCTS.length} 款脆皮捏捏 · 全部可以捏`;
+      el.note.textContent = '走近货架，对准一样东西，按左键把它拿起来。拿在手里点哪捏哪，壳会从指下的地方裂开；拖住商品可以旋转，把每一面脆皮都捏掉。脆度降到 10% 左右就能丢：按 G / 右键 / 点「丢掉」，站在原地直接把它抛进门口的脆屑回收桶。';
       el.score.textContent = '—';
       el.cracks.textContent = '—';
       el.combo.textContent = '×0';
@@ -1427,7 +1595,7 @@ uniform int uTearCount;`)
     }
     const d = p.def;
     el.cat.textContent = `CRISP LAB · ${CATEGORY_INFO[d.cat].en}`;
-    el.code.textContent = `NO. ${pad2(PRODUCTS.indexOf(d) + 1)} / 24`;
+    el.code.textContent = `NO. ${pad2(PRODUCTS.indexOf(d) + 1)} / ${PRODUCTS.length}`;
     el.name.textContent = d.name;
     el.en.textContent = d.en;
     el.spec.textContent = `薄衣 ${d.thin.toFixed(1)} mm · 硬度 ${d.hard} / 5`;
@@ -1451,7 +1619,7 @@ uniform int uTearCount;`)
     if (state.charging) {
       const t = clamp((nowMs() - state.chargingStart) / CHARGE_MS, 0, 1);
       if (state.charging.kind === 'knead') {
-        el.hint.textContent = touch ? '松手 · 再揉一会儿' : '松手 · 揉一揉';
+        el.hint.textContent = '按住揉软心 · 拖动可旋转';
       } else if (t >= CRIT_FROM && t <= CRIT_TO) {
         el.hint.textContent = '就是现在 · 松手会脆响！';
       } else if (t < CRIT_FROM) {
@@ -1466,18 +1634,20 @@ uniform int uTearCount;`)
       if (state.aimBin) {
         el.hint.textContent = touch ? '按「丢掉」 · 投进脆屑回收桶' : '左键 · 丢进脆屑回收桶';
       } else if (held.state === 'broken') {
-        el.hint.textContent = touch ? '点住软心按住揉 · 松手回弹' : '点住软心 · 按住揉一揉 · E 丢进回收桶';
+        el.hint.textContent = touch
+          ? '拖商品旋转 · 点住软心揉 · 按「丢掉」扔进回收桶'
+          : '按住揉软心 · 拖动旋转 · G / 右键 直接扔进回收桶';
       } else {
         el.hint.textContent = touch
-          ? '点住要捏的地方按住 · 松手开脆'
-          : '点住要捏的地方 · 松手开脆 · E 放回';
+          ? '点住脆皮按住 · 松手开脆 · 拖商品旋转'
+          : '点住脆皮 · 松手开脆 · 拖动旋转 · E 放回';
       }
       return;
     }
     if (state.hovered) {
       el.hint.textContent = touch
         ? `已对准 ${state.hovered.def.name} · 按「拿起」`
-        : `左键拿起 · ${state.hovered.def.name}${state.hovered.crisp < 100 ? ` · 脆度 ${Math.ceil(state.hovered.crisp)}%` : ''}`;
+        : `左键拿起 · ${state.hovered.def.name}${state.hovered.crisp < 100 ? ` · 还剩脆皮 ${Math.ceil(state.hovered.crisp)}%` : ''}`;
       return;
     }
     if (state.aimBin) {
@@ -1502,7 +1672,13 @@ uniform int uTearCount;`)
       }
     }
     if (el.sendBack) {
-      el.sendBack.disabled = !held || state.aimBin;
+      el.sendBack.disabled = !held;
+      const discard = !!held && held.state === 'broken';
+      const mode = discard ? 'toss' : 'back';
+      if (el.sendBack.dataset.mode !== mode) {
+        el.sendBack.dataset.mode = mode;
+        el.sendBack.innerHTML = discard ? '丢掉 <small>G</small>' : '放回 <small>E</small>';
+      }
     }
   }
 
@@ -1622,11 +1798,40 @@ uniform int uTearCount;`)
     return clamp(0.18 / longest, 0.95, 1.35);
   }
 
+  /* The product can be turned freely in the hand: `p.holdRot` adds a yaw
+     around the vertical and a pitch around the horizontal on top of the
+     resting hold pose, so top, bottom and both ends are all reachable. */
+  function heldOrientation(p, wobX = 0, wobY = 0, wobZ = 0) {
+    const rot = p.holdRot || (p.holdRot = { yaw: 0, pitch: 0 });
+    tmpE.set(
+      HELD_EULER.x + wobX + rot.pitch,
+      HELD_EULER.y + wobY + rot.yaw,
+      HELD_EULER.z + wobZ,
+    );
+    return tmpQ.setFromEuler(tmpE);
+  }
+
+  const heldScratch = new THREE.Vector3();
+  /* Put the product's visual centre back on the resting anchor whatever its
+     rotation is, so turning it in the hand spins it in place instead of
+     swinging it around its base. */
+  function placeHeld(p, offX = 0, offY = 0, offZ = 0) {
+    const m = measurements.get(p.id);
+    const s = p.heldScale;
+    if (!p.heldAnchor) p.heldAnchor = m.center.clone().applyQuaternion(HELD_QUAT).multiplyScalar(s);
+    const c = heldScratch.copy(m.center).applyQuaternion(p.root.quaternion).multiplyScalar(s);
+    p.root.position.set(
+      HELD_POS.x + offX + p.heldAnchor.x - c.x,
+      HELD_POS.y + offY + p.heldAnchor.y - c.y,
+      HELD_POS.z + offZ + p.heldAnchor.z - c.z,
+    );
+  }
+
   function resetHeldTransform(p) {
     const s = heldScaleFor(p);
-    p.root.position.copy(HELD_POS);
-    p.root.quaternion.copy(HELD_QUAT);
+    p.root.quaternion.copy(HELD_QUAT).multiply(heldOrientation(p));
     p.root.scale.setScalar(s);
+    placeHeld(p);
   }
 
   function pickUp() {
@@ -1635,6 +1840,8 @@ uniform int uTearCount;`)
     state.held = p;
     p.mode = 'held';
     p.heldScale = heldScaleFor(p);
+    p.holdRot = { yaw: 0, pitch: 0 };
+    p.heldAnchor = null;
     p.rebound = null;
     p.breakAnim = null;
     // a small new discovery moment
@@ -1645,7 +1852,8 @@ uniform int uTearCount;`)
     }
     camera.add(p.root);
     resetHeldTransform(p);
-    p.root.updateWorldMatrix(true, false);
+    p.root.updateWorldMatrix(true, true);
+    ensureTearUniforms(p);
     state.hovered = null;
     state.charging = null;
     state.heldHit = null;
@@ -1657,7 +1865,7 @@ uniform int uTearCount;`)
     refreshUI();
     toast(
       isNew
-        ? `新发现 ${pad2(seen.size)} / 24 · ${p.def.name} · 薄衣 ${p.def.thin.toFixed(1)} mm`
+        ? `新发现 ${pad2(seen.size)} / ${PRODUCTS.length} · ${p.def.name} · 薄衣 ${p.def.thin.toFixed(1)} mm`
         : `${p.def.name} · 薄衣 ${p.def.thin.toFixed(1)} mm · 硬度 ${p.def.hard}/5`,
       1600,
     );
@@ -1668,7 +1876,7 @@ uniform int uTearCount;`)
     const p = state.held;
     if (!p) return false;
     if (p.state === 'broken') {
-      toast('已经碎开了，丢进门口的脆屑回收桶吧');
+      toast('脆度已经见底了 · 按 G / 右键 / 点「丢掉」直接扔进回收桶');
       return false;
     }
     state.charging = null;
@@ -1709,7 +1917,7 @@ uniform int uTearCount;`)
     const p = state.held;
     if (!p) return false;
     if (p.state !== 'broken') {
-      toast('还没捏碎呢，不能丢 · 先捏一捏');
+      toast(`脆皮还剩 ${Math.ceil(p.crisp)}% · 捏到 ${TOSS_AT}% 以下就能丢了`);
       return false;
     }
     state.charging = null;
@@ -1718,13 +1926,24 @@ uniform int uTearCount;`)
     p.rebound = null;
     p.breakAnim = null;
     p.mode = 'toss';
+    const toBin = binCenter.clone().sub(wp);
+    const dist = toBin.length();
+    const dir = toBin.clone().normalize();
+    // horizontal axis perpendicular to the flight so the item tumbles end over end
+    const axis = new THREE.Vector3().crossVectors(dir, UP_AXIS);
+    if (axis.lengthSq() < 1e-6) axis.set(1, 0, 0);
+    axis.normalize();
     p.toss = {
       from: wp.clone(),
       fromQ: wq.clone(),
       fromScale: p.root.scale.clone(),
+      wind: wp.clone().addScaledVector(dir, -0.075).addScaledVector(UP_AXIS, 0.085),
       start: nowMs(),
-      dur: 460,
-      hit: false,
+      windup: TOSS_WINDUP,
+      dur: clamp(dist * 95, 460, 980),
+      arc: clamp(dist * 0.3, 0.32, 1.25),
+      axis,
+      spin: 2.2,
     };
     state.held = null;
     state.hovered = null;
@@ -1733,7 +1952,7 @@ uniform int uTearCount;`)
     if (p.knead) p.knead.target = 0;
     setLookLock(true);
     unlockAudio();
-    playUi();
+    playWhoosh();
     refreshUI();
     return true;
   }
@@ -1764,8 +1983,11 @@ uniform int uTearCount;`)
     p.root.visible = false;
     p.mode = 'respawn';
     p.respawnAt = now + 1500;
-    spawnCrumbs(binCenter, 9, p.def.cat);
-    spawnLiquid(p, binCenter, 10, 'hit');
+    state.binKick = { start: now };
+    playBinHit();
+    spawnCrumbs(binCenter, 16, p.def.cat);
+    spawnLiquid(p, binCenter, 12, 'hit');
+    toast('丢进脆屑回收桶 · 1.5 秒后补货', 1400);
   }
 
   /* ---------- Squish & fracture feel ---------- */
@@ -1798,16 +2020,13 @@ uniform int uTearCount;`)
       s * (1 - r.y * response),
       s * (1 + r.xz * response),
     );
-    p.root.position.copy(HELD_POS);
-    p.root.position.y -= r.y * 0.036 * response;
-    p.root.position.x += Math.sin(age * freq * 0.72 + (p.index % 7)) * 0.008 * response;
-    tmpE.set(
-      HELD_EULER.x + Math.sin(age * freq) * 0.025 * response,
-      HELD_EULER.y + Math.sin(age * freq * 0.5) * 0.03 * response,
-      HELD_EULER.z + Math.sin(age * freq * 0.85) * 0.045 * response,
-    );
-    tmpQ.setFromEuler(tmpE);
-    p.root.quaternion.copy(HELD_QUAT).multiply(tmpQ);
+    p.root.quaternion.copy(HELD_QUAT).multiply(heldOrientation(
+      p,
+      Math.sin(age * freq) * 0.025 * response,
+      Math.sin(age * freq * 0.5) * 0.03 * response,
+      Math.sin(age * freq * 0.85) * 0.045 * response,
+    ));
+    placeHeld(p, Math.sin(age * freq * 0.72 + (p.index % 7)) * 0.008 * response, -r.y * 0.036 * response, 0);
     if (age > 1.25) {
       p.rebound = null;
       resetHeldTransform(p);
@@ -1883,7 +2102,7 @@ uniform int uTearCount;`)
     const d = p.def;
     const fxDef = SQUISH_FX[d.id] || FALLBACK_FX;
 
-    if (ch.kind === 'knead' || p.state === 'broken') {
+    if (ch.kind === 'knead') {
       // Pressing the exposed filling: the dent itself is driven live while the
       // button is held; letting go splashes a few drops as the jelly wobbles back.
       if (t > 0.02) {
@@ -1919,6 +2138,7 @@ uniform int uTearCount;`)
     p.root.updateWorldMatrix(true, true);
     ensureTearUniforms(p);
     ensureSoftBody(p);
+    buildSamples(p);
 
     const hit = ch.hit || defaultHeldHit(p);
     let target = hit.local.clone();
@@ -1930,36 +2150,24 @@ uniform int uTearCount;`)
       if (rim) { target.copy(rim.p); normal.copy(rim.n); }
     }
 
-    // Pacing is counted per press (progress), while the visible hole is sized
-    // from the skin's own area and capped to the filling's footprint, so a
-    // flat tart, a tall can and a round fruit all open locally in ~6 presses
-    // without a single tear wrapping around a narrow body.
+    // Each press bites `frac` of the remaining tearable skin; the visible hole
+    // is shaped by tearShape (round / tall oval / flat-top on the filling).
     const comboBoost = 1 + Math.min(0.3, 0.05 * (state.combo - 1));
-    const area = shellAreaOf(p);
-    const frac = (0.10 + 0.08 * Math.pow(t, 0.8) + (crit ? 0.03 : 0)) * (0.92 + 0.08 * Math.min(1.6, comboBoost));
-    const limit = tearLimit(p, m);
-    const coreFoot = Math.max(p.coreBox.half.x, p.coreBox.half.z);
-    const radius = Math.max(0.0105, Math.min(Math.sqrt((frac * area) / (0.9 * Math.PI)), limit.radius));
-    if (limit.flat && Math.abs(normal.y) > 0.5) {
-      // keep flat-top tears on the filling disk, away from the fluted rim
-      const lim = coreFoot * 0.7;
-      const dxc = target.x - m.center.x, dzc = target.z - m.center.z;
-      const rr = Math.hypot(dxc, dzc);
-      if (rr > lim) {
-        target.x = m.center.x + (dxc / rr) * lim;
-        target.z = m.center.z + (dzc / rr) * lim;
-      }
-    }
-    p.progress = clamp((p.progress || 0) + frac, 0, 1);
-    const tear = addLocalTear(p, target, normal, radius, now);
-    updateCrackState(p);
+    const frac = (0.085 + 0.065 * Math.pow(t, 0.8) + (crit ? 0.025 : 0)) * (0.92 + 0.08 * Math.min(1.6, comboBoost));
+    const shape = tearShape(p, m, frac);
+    clampFlatTarget(shape, m, target, normal);
+    const radius = shape.r;
+    const prevCrisp = p.crisp;
+    const tear = addLocalTear(p, target, normal, radius, now, shape);
+    updateCoverage(p);
+    if (p.crisp <= 0) p.shell.visible = false;
 
     // flakes, crumbs and a few drops fly off the exact tear
     p.root.updateWorldMatrix(true, true);
     const worldPoint = p.root.localToWorld(tear.p.clone());
     const worldNormal = normal.clone().transformDirection(p.root.matrixWorld).normalize();
     const chipPalette = [fxDef.light, fxDef.color, '#fff3e0', fxDef.color];
-    const chips = Math.round(10 + (radius / Math.max(0.012, coreFoot)) * 14 + (crit ? 4 : 0));
+    const chips = Math.round(10 + (radius / Math.max(0.012, shape.foot)) * 10 + (crit ? 4 : 0));
     spawnCrumbs(worldPoint, chips, d.cat, chipPalette, {
       normal: worldNormal, spread: radius * 0.55, energy: 0.85 + t * 0.35 + (crit ? 0.2 : 0), sizeMul: 1.22,
     });
@@ -1975,10 +2183,14 @@ uniform int uTearCount;`)
     }
     spawnLiquid(p, worldPoint, crit ? 8 : 5, 'hit');
 
-    if (p.state === 'broken') {
-      p.crisp = 0;
-      spawnCrumbs(worldPoint, 26, d.cat, chipPalette, { normal: worldNormal, spread: radius * 0.9, energy: 1.45, sizeMul: 1.35 });
-      const fx = spawnLiquid(p, worldPoint, 16, 'burst');
+    if (p.state === 'broken' && !p.brokenCounted) {
+      // crispness has dropped to the discardable line (or all the way to 0)
+      p.brokenCounted = true;
+      const peeled = p.crisp <= 0;
+      spawnCrumbs(worldPoint, peeled ? 26 : 16, d.cat, chipPalette, {
+        normal: worldNormal, spread: radius * 0.9, energy: peeled ? 1.45 : 1.2, sizeMul: 1.35,
+      });
+      const fx = spawnLiquid(p, worldPoint, peeled ? 16 : 10, 'burst');
       p.leakUntil = now + 1500;
       p.leakNext = now + 70;
       playBreak();
@@ -1989,15 +2201,22 @@ uniform int uTearCount;`)
       saveMemory();
       updateCounters();
       toast(
-        `${crit ? '咔——！' : '啪！'} ${d.name}碎开了 · ${d.verdict} · ${fx.label}${fx.kind === 'fizz' ? '冒出来了' : '流出来了'}`,
-        2500,
+        peeled
+          ? `${crit ? '咔——！' : '啪！'} ${d.name}脆皮剥光了 · 只剩${fx.label}软心，按住揉或丢掉`
+          : `脆度见底（${Math.ceil(p.crisp)}%）· 可以丢了：G / 右键 / 点「丢掉」直接扔进回收桶`,
+        2800,
       );
+    } else if (p.crisp <= 0 && prevCrisp > 0) {
+      // last sliver of skin after it was already discardable
+      spawnCrumbs(worldPoint, 22, d.cat, chipPalette, { normal: worldNormal, spread: radius * 0.9, energy: 1.4, sizeMul: 1.3 });
+      playCrunch(1.1, true, d.cat);
+      toast(`${d.name}脆皮剥光了 · 只剩软心`, 2000);
     } else {
       const strength = (crit ? 1.15 : 0.78 + t * 0.25) * (0.9 + 0.1 * Math.min(3, state.combo));
       playCrunch(strength, crit, d.cat);
       vibrate(crit ? [35, 25, 55] : 22);
       toast(
-        `${crit ? '咔——！黄金脆响' : '咔嚓！'} 脆度 ${Math.ceil(p.crisp)}%${state.combo > 1 ? ` · ×${state.combo} 连击` : ''}`,
+        `${crit ? '咔——！黄金脆响' : '咔嚓！'} ${p.state === 'broken' ? '可以丢了 · ' : ''}还剩脆皮 ${Math.ceil(p.crisp)}%${state.combo > 1 ? ` · ×${state.combo} 连击` : ''}`,
         1500,
       );
     }
@@ -2013,7 +2232,7 @@ uniform int uTearCount;`)
     if (!isWalking()) return;
     if (event.button !== undefined && event.button !== 0) return;
     if (!isCanvasEvent(event)) return;
-    if (state.pointerDrag) return;
+    if (state.pointerDrag !== null) return;
     if (state.charging) return;
     if (state.held) {
       if (state.aimBin) {
@@ -2021,9 +2240,8 @@ uniform int uTearCount;`)
         toss();
         return;
       }
-      // Click the exact spot on the held product you want to crack. A click
-      // that misses the product falls through to the viewer's drag-look, so
-      // the scene can still be turned while carrying something.
+      // Press the exact spot on the held product: hold still to crack it,
+      // drag to turn it around, click empty space to look around.
       const locked = aimIsLocked();
       let hit = null;
       if (locked) {
@@ -2037,7 +2255,14 @@ uniform int uTearCount;`)
       event.preventDefault();
       state.heldHit = hit;
       state.pointerDrag = event.pointerId;
-      beginCharge(state.held, state.held.state === 'broken' ? 'knead' : 'crack', hit);
+      state.pressStart = {
+        id: event.pointerId,
+        x: Number.isFinite(event.clientX) ? event.clientX : 0,
+        y: Number.isFinite(event.clientY) ? event.clientY : 0,
+      };
+      state.rotating = null;
+      const kind = hit.type === 'core' ? 'knead' : 'crack';
+      beginCharge(state.held, kind, hit);
       return;
     }
     if (state.hovered) {
@@ -2049,33 +2274,83 @@ uniform int uTearCount;`)
   function onCanvasPointerMove(event) {
     if (aimIsLocked()) return;
     updateAimNdc(event);
+    // keep the hovered spot on the held product immediate (no 20 Hz lag)
+    if (state.held && !state.rotating && state.pointerDrag === null) {
+      state.heldHit = pressHitAtCursor();
+    }
+  }
+
+  /* Dragging a held product spins it (full yaw, ±90° pitch) so every side of
+     the shell can be reached; the press that started on the product is
+     cancelled as soon as the pointer travels past a small dead-zone. */
+  function onWindowPointerMove(event) {
+    const p = state.held;
+    if (!p || state.pointerDrag === null || event.pointerId !== state.pointerDrag) return;
+    if (!state.rotating && state.pressStart && state.pressStart.id === event.pointerId) {
+      const dx = event.clientX - state.pressStart.x;
+      const dy = event.clientY - state.pressStart.y;
+      if (Math.hypot(dx, dy) > 7) {
+        if (state.charging) cancelCharge();
+        state.rotating = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        state.heldHit = null;
+      }
+    }
+    if (state.rotating && state.rotating.id === event.pointerId) {
+      const rot = p.holdRot || (p.holdRot = { yaw: 0, pitch: 0 });
+      const dx = event.clientX - state.rotating.x;
+      const dy = event.clientY - state.rotating.y;
+      state.rotating.x = event.clientX;
+      state.rotating.y = event.clientY;
+      rot.yaw += dx * 0.011;
+      rot.pitch = clamp(rot.pitch + dy * 0.011, -1.6, 1.6);
+      if (!p.rebound) resetHeldTransform(p);
+      if (event.cancelable) event.preventDefault();
+    }
   }
 
   function onPointerUp(event) {
+    if (state.rotating && state.rotating.id === event.pointerId) {
+      state.rotating = null;
+      state.pressStart = null;
+      state.pointerDrag = null;
+      return;
+    }
     if (state.charging && state.pointerDrag === event.pointerId) {
       state.pointerDrag = null;
+      state.pressStart = null;
       finishCharge(false);
       return;
     }
     if (state.pointerDrag === event.pointerId) state.pointerDrag = null;
+    state.pressStart = null;
   }
 
   function onPointerCancel(event) {
+    if (state.rotating && state.rotating.id === event.pointerId) {
+      state.rotating = null;
+      state.pressStart = null;
+      state.pointerDrag = null;
+      return;
+    }
     if (state.charging && state.pointerDrag === event.pointerId) {
       state.pointerDrag = null;
+      state.pressStart = null;
       cancelCharge();
     }
     if (state.pointerDrag === event.pointerId) state.pointerDrag = null;
+    state.pressStart = null;
   }
 
   canvas.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });
   canvas.addEventListener('pointermove', onCanvasPointerMove);
+  window.addEventListener('pointermove', onWindowPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('contextmenu', (event) => {
     if (!isWalking() || !state.held) return;
     event.preventDefault();
-    putBack();
+    if (state.held.state === 'broken') toss();
+    else putBack();
   });
 
   window.addEventListener('keydown', (event) => {
@@ -2085,12 +2360,13 @@ uniform int uTearCount;`)
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
     if (event.code === 'KeyE') {
       if (state.held) {
-        if (state.aimBin) toss();
+        if (state.held.state === 'broken') toss();
         else putBack();
       }
       event.preventDefault();
     } else if (event.code === 'KeyG') {
       if (state.held) toss();
+      event.preventDefault();
     }
   });
 
@@ -2110,11 +2386,10 @@ uniform int uTearCount;`)
         return;
       }
       state.pointerDrag = event.pointerId;
-      beginCharge(
-        state.held,
-        state.held.state === 'broken' ? 'knead' : 'crack',
-        state.heldHit || defaultHeldHit(state.held),
-      );
+      state.pressStart = null;
+      state.rotating = null;
+      const hit = state.heldHit || defaultHeldHit(state.held);
+      beginCharge(state.held, hit.type === 'core' ? 'knead' : 'crack', hit);
     });
     el.primary.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -2126,7 +2401,7 @@ uniform int uTearCount;`)
     el.sendBack.addEventListener('click', (event) => {
       event.preventDefault();
       if (state.held) {
-        if (state.aimBin) toss();
+        if (state.held.state === 'broken') toss();
         else putBack();
       }
     });
@@ -2163,17 +2438,13 @@ uniform int uTearCount;`)
         p.knead.target = (t * (2 - t)) * p.knead.maxDepth;
       }
       p.root.scale.set(s * (1 + sq.xz), s * (1 - sq.y), s * (1 + sq.xz));
-      p.root.position.set(
-        HELD_POS.x + Math.sin(now * 0.06) * 0.005 * t,
-        HELD_POS.y - t * 0.022,
-        HELD_POS.z + t * 0.012,
-      );
-      tmpE.set(
-        HELD_EULER.x + Math.sin(now * 0.045) * 0.03 * t,
-        HELD_EULER.y - t * 0.12,
-        HELD_EULER.z + Math.sin(now * 0.052) * 0.04 * t,
-      );
-      p.root.quaternion.copy(HELD_QUAT).multiply(tmpQ.setFromEuler(tmpE));
+      p.root.quaternion.copy(HELD_QUAT).multiply(heldOrientation(
+        p,
+        Math.sin(now * 0.045) * 0.03 * t,
+        -t * 0.12,
+        Math.sin(now * 0.052) * 0.04 * t,
+      ));
+      placeHeld(p, Math.sin(now * 0.06) * 0.005 * t, -t * 0.022, t * 0.012);
     }
     // live hint text while charging (tick from normal→golden→late)
     if (++uiTimer % 6 === 0) updateHint();
@@ -2200,18 +2471,24 @@ uniform int uTearCount;`)
     for (const p of placements) {
       if (p.mode === 'toss') {
         const ts = p.toss;
-        const k = clamp((now - ts.start) / ts.dur, 0, 1);
-        const e = k * k * (3 - 2 * k);
-        p.root.position.lerpVectors(ts.from, binCenter, e);
-        p.root.position.y += Math.sin(Math.PI * e) * 0.38;
-        p.root.quaternion.slerpQuaternions(ts.fromQ, tmpQ.setFromEuler(tmpE.set(0.7, 1.4, 0.6)), e);
-        p.root.scale.copy(ts.fromScale || tmpV.set(1, 1, 1)).multiplyScalar(1 - e * 0.25);
-        if (k >= 1) {
-          if (!ts.hit) {
-            ts.hit = true;
-            playUi();
-          }
-          finishToss(p, now);
+        const age = now - ts.start;
+        if (age < ts.windup) {
+          // back-swing: pull the item toward the shoulder before letting go
+          const w = age / ts.windup;
+          const e = w * w * (3 - 2 * w);
+          p.root.position.lerpVectors(ts.from, ts.wind, e);
+          tmpQ.setFromAxisAngle(ts.axis, -0.35 * e);
+          p.root.quaternion.copy(tmpQ).multiply(ts.fromQ);
+          p.root.scale.copy(ts.fromScale).multiplyScalar(1 + 0.07 * e);
+        } else {
+          const k = clamp((age - ts.windup) / ts.dur, 0, 1);
+          tmpV.lerpVectors(ts.wind, binCenter, k);
+          tmpV.y += 4 * ts.arc * k * (1 - k);
+          p.root.position.copy(tmpV);
+          tmpQ.setFromAxisAngle(ts.axis, k * Math.PI * 2 * ts.spin);
+          p.root.quaternion.copy(tmpQ).multiply(ts.fromQ);
+          p.root.scale.copy(ts.fromScale).multiplyScalar(1.07 - 0.5 * k);
+          if (k >= 1) finishToss(p, now);
         }
       } else if (p.mode === 'respawn' && now >= p.respawnAt) {
         resetPlacement(p);
@@ -2247,6 +2524,21 @@ uniform int uTearCount;`)
     updateCharging(now);
     updateRebound(now);
     updateSoftBodies(Math.min(0.05, dt), now);
+
+    // recycling bin rattles when a product lands in it
+    if (state.binKick) {
+      const age = (now - state.binKick.start) / 1000;
+      if (age > 0.65) {
+        state.binKick = null;
+        bin.rotation.set(0, 0, 0);
+        bin.scale.setScalar(1);
+      } else {
+        const damp = Math.exp(-age * 9);
+        bin.rotation.x = Math.sin(age * 42) * 0.075 * damp;
+        bin.rotation.z = Math.sin(age * 34 + 1) * 0.055 * damp;
+        bin.scale.y = 1 - 0.07 * damp * Math.cos(age * 30);
+      }
+    }
 
     if (!isWalking()) {
       return;
@@ -2342,6 +2634,19 @@ uniform int uTearCount;`)
         hits: p ? p.hits : 0,
         itemState: p ? p.state : null,
         openedArea: p ? +(p.openedArea || 0).toFixed(3) : 0,
+        remainingSkin: p ? +(((p.crisp ?? 0) / 100)).toFixed(3) : 0,
+        discardable: p ? p.crisp <= TOSS_AT : false,
+        shellVisible: p ? !!p.shell.visible : false,
+        binKick: !!state.binKick,
+        tossing: placements.filter((q) => q.mode === 'toss').map((q) => ({
+          id: q.id,
+          pos: q.root.position.toArray().map((v) => +v.toFixed(3)),
+          scale: +q.root.scale.x.toFixed(3),
+          rot: [+q.root.rotation.x.toFixed(2), +q.root.rotation.y.toFixed(2), +q.root.rotation.z.toFixed(2)],
+          visible: q.root.visible,
+        })),
+        heldRot: state.held && state.held.holdRot ? { yaw: +state.held.holdRot.yaw.toFixed(3), pitch: +state.held.holdRot.pitch.toFixed(3) } : null,
+        rotating: !!state.rotating,
         tears: p && p.tears ? p.tears.length : 0,
         tearCentres: p && p.tears ? p.tears.map((t) => [+t.p.x.toFixed(3), +t.p.y.toFixed(3), +t.p.z.toFixed(3), +t.r.toFixed(3)]) : [],
         kneadDepth: p && p.knead ? +p.knead.depth.toFixed(4) : 0,
@@ -2370,53 +2675,57 @@ uniform int uTearCount;`)
       state.hovered = p;
       return pickUp();
     },
-    // directly damage an item (for QA only) — opens local tears the same way
-    // repeated presses would and advances crispness by `amount`
+    // directly damage an item (for QA only) — peels `amount` percent of the
+    // remaining crisp skin by biting tears around uncovered surface samples
     damage: (index, amount) => {
       const p = placements[index];
       if (!p || !(amount > 0)) return false;
       const now = nowMs();
       const m = measurements.get(p.id);
-      const minSide = Math.min(m.size.x, m.size.y, m.size.z);
-      const area = shellAreaOf(p);
-      const step = clamp(amount, 0, 100) / 100;
       p.root.updateWorldMatrix(true, true);
       ensureTearUniforms(p);
       ensureSoftBody(p);
-      const coreFoot = Math.max(p.coreBox.half.x, p.coreBox.half.z);
-      const limit = tearLimit(p, m);
-      const radius = Math.max(0.0105, Math.min(Math.sqrt((0.08 * area) / (0.9 * Math.PI)), limit.radius));
-      const tears = Math.max(1, Math.round(step * 6));
-      let made = 0, guard = 0;
-      while (made < tears && guard++ < 40) {
-        p.hits += 1;
-        const a = p.hits * 2.399 + p.index * 0.71;
-        const dz = 0.42 + 0.34 * Math.sin(p.hits * 1.31);
-        const dir = new THREE.Vector3(Math.cos(a) * 0.78, Math.sin(a) * 0.72, dz).normalize();
-        raycaster.set(
-          p.root.localToWorld(dir.clone().multiplyScalar(minSide * 2.4)),
-          dir.clone().negate().transformDirection(p.root.matrixWorld),
-        );
-        raycaster.far = minSide * 5;
-        const hit = probeHeld(p, raycaster);
-        if (hit && hit.type === 'shell') {
-          const tgt = hit.local.clone();
-          if (limit.flat && Math.abs(hit.normal.y) > 0.5) {
-            const lim = coreFoot * 0.7;
-            const dxc = tgt.x - m.center.x, dzc = tgt.z - m.center.z;
-            const rr = Math.hypot(dxc, dzc);
-            if (rr > lim) {
-              tgt.x = m.center.x + (dxc / rr) * lim;
-              tgt.z = m.center.z + (dzc / rr) * lim;
-            }
-          }
-          addLocalTear(p, tgt, hit.normal, radius, now);
-          made += 1;
+      const samples = buildSamples(p);
+      updateCoverage(p);
+      if (p.state === 'broken') return true;
+      const target = clamp(p.crisp - clamp(amount, 0, 100), 0, 100);
+      const shape = tearShape(p, m, 0.1);
+      let guard = 0;
+      while (p.crisp > target + 0.4 && guard++ < 160) {
+        const start = (guard * 137 + p.hits * 53 + p.index * 17) % TEAR_SAMPLES;
+        let found = null;
+        for (let k = 0; k < TEAR_SAMPLES; k++) {
+          const i = (start + k * 97) % TEAR_SAMPLES;
+          COV_P.set(samples[i * 3], samples[i * 3 + 1], samples[i * 3 + 2]);
+          if (p.tears && p.tears.length && insideTears(p.tears, COV_P)) continue;
+          found = COV_P.clone();
+          break;
         }
+        if (!found) break;
+        p.hits += 1;
+        const nrm = found.clone().sub(m.center);
+        if (shape.flat) {
+          const a = shape.thinAxis;
+          const halfThin = (a === 0 ? m.size.x : a === 1 ? m.size.y : m.size.z) * 0.5;
+          const off = (found.x - m.center.x) * (a === 0 ? 1 : 0)
+            + (found.y - m.center.y) * (a === 1 ? 1 : 0)
+            + (found.z - m.center.z) * (a === 2 ? 1 : 0);
+          if (Math.abs(off) > halfThin * 0.55) {
+            // on the broad face: push straight through the thin axis so the
+            // clamp keeps this bite on the filling
+            nrm.set(a === 0 ? Math.sign(off) : 0, a === 1 ? Math.sign(off) : 0, a === 2 ? Math.sign(off) : 0);
+          }
+        }
+        if (nrm.lengthSq() < 1e-10) nrm.set(0, 1, 0);
+        nrm.normalize();
+        const tgt = found.clone();
+        clampFlatTarget(shape, m, tgt, nrm);
+        addLocalTear(p, tgt, nrm, shape.r, now, shape);
+        updateCoverage(p);
       }
-      p.progress = clamp((p.progress || 0) + step, 0, 1);
-      updateCrackState(p);
-      if (p.state === 'broken') {
+      if (p.crisp <= 0) p.shell.visible = false;
+      if (p.state === 'broken' && !p.brokenCounted) {
+        p.brokenCounted = true;
         crushes += 1;
         brokenIds.add(p.id);
         saveMemory();
