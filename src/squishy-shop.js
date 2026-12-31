@@ -20,6 +20,7 @@ const CRIT_TO = 0.82;
 const MIN_HOLD = 0.045; // a quick tap still chips the exact pressed spot
 const TOSS_AT = 10; // crisp % at or below which the rest may be thrown away
 const TOSS_WINDUP = 170; // ms of back-swing before the throw
+const CLAY_OPEN_FROM = 0.34; // kneading clay past this share of the charge parts it
 const byId = new Map(PRODUCTS.map((p) => [p.id, p]));
 const SERIF = '"Songti SC", "STSong", "Noto Serif SC", Georgia, serif';
 const SANS = '"Avenir Next Condensed", "Avenir Next", "Helvetica Neue", "PingFang SC", sans-serif';
@@ -572,6 +573,7 @@ export function createSquishyShop({
       id, def,
       root,
       shell: root.getObjectByName('squishy_shell'),
+      clay: root.getObjectByName('squishy_clay'),
       core: root.getObjectByName('squishy_core'),
       rupture: root.getObjectByName('squishy_rupture'),
       mode: 'shelf', // shelf | held | toss | respawn
@@ -776,23 +778,29 @@ export function createSquishyShop({
     c.mesh.material = liquidMat(hex, bubble);
     c.mesh.visible = true;
     c.bubble = bubble;
+    // thick oil drops: slow, heavy, stretchy, and they spread into puddles on landing
+    const oil = mode === 'oil' && !bubble;
+    c.oil = oil;
+    c.hex = hex;
     const a = Math.random() * TAU;
     let speed = cfg.speed[0] + Math.random() * (cfg.speed[1] - cfg.speed[0]);
     let up = cfg.up[0] + Math.random() * (cfg.up[1] - cfg.up[0]);
     if (mode === 'hit') { speed *= 0.62; up *= 0.74; }
     else if (mode === 'knead') { speed *= 0.7; up *= 0.65; }
     else if (mode === 'leak') { speed *= 0.18; up = -0.03 - Math.random() * 0.12; }
+    else if (mode === 'oil') { speed *= 0.3; up *= 0.42; }
     if (bubble) { speed *= 0.6; up = 0.16 + Math.random() * 0.5; }
     c.vel.set(Math.cos(a) * speed, up, Math.sin(a) * speed);
     c.mesh.position.copy(origin);
     c.mesh.position.x += (Math.random() - 0.5) * 0.07;
     c.mesh.position.y += (Math.random() - 0.6) * 0.05;
     c.mesh.position.z += (Math.random() - 0.5) * 0.07;
-    c.gravity = bubble ? 0.42 : cfg.gravity;
-    c.life = cfg.life[0] + Math.random() * (cfg.life[1] - cfg.life[0]);
+    c.gravity = bubble ? 0.42 : oil ? cfg.gravity * 0.85 : cfg.gravity;
+    // oil drops must survive the fall from the hand to the floor (and spread there)
+    c.life = (cfg.life[0] + Math.random() * (cfg.life[1] - cfg.life[0])) * (oil ? 3.6 : 1);
     c.age = 0;
-    c.size = (cfg.size[0] + Math.random() * (cfg.size[1] - cfg.size[0])) * (bubble ? 0.85 : 1);
-    c.stretch = bubble ? 1 : cfg.stretch[0] + Math.random() * (cfg.stretch[1] - cfg.stretch[0]);
+    c.size = (cfg.size[0] + Math.random() * (cfg.size[1] - cfg.size[0])) * (bubble ? 0.85 : oil ? 1.5 : 1);
+    c.stretch = bubble ? 1 : (cfg.stretch[0] + Math.random() * (cfg.stretch[1] - cfg.stretch[0])) * (oil ? 1.2 : 1);
     c.mesh.scale.set(c.size, c.size * c.stretch, c.size);
     c.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
     liquidTotal += 1;
@@ -830,9 +838,16 @@ export function createSquishyShop({
       c.mesh.position.addScaledVector(c.vel, dt);
       if (!c.bubble && c.mesh.position.y < 0.44) {
         c.mesh.position.y = 0.44;
-        c.vel.y *= -0.18;
-        c.vel.x *= 0.5;
-        c.vel.z *= 0.5;
+        if (c.oil) {
+          // thick oil sticks where it lands and spreads into a glossy puddle
+          if (c.vel.y < -0.32) addPuddle(c.mesh.position.x, c.mesh.position.z, c.size * (2.6 + Math.random() * 2.0), c.hex);
+          c.vel.set(0, 0, 0);
+          c.life = Math.min(c.life, c.age + 0.05);
+        } else {
+          c.vel.y *= -0.18;
+          c.vel.x *= 0.5;
+          c.vel.z *= 0.5;
+        }
       }
       const k = Math.max(0, 1 - c.age / c.life);
       const s = c.size * (0.3 + k * 0.7);
@@ -842,7 +857,7 @@ export function createSquishyShop({
 
   function updateLeaks(now) {
     for (const p of placements) {
-      if (p.mode !== 'held' || p.state !== 'broken' || !p.leakUntil) continue;
+      if (p.mode !== 'held' || !p.leakUntil) continue;
       if (now >= p.leakUntil) {
         p.leakUntil = 0;
         continue;
@@ -850,10 +865,17 @@ export function createSquishyShop({
       if (now < p.leakNext) continue;
       p.leakNext = now + 90 + Math.random() * 60;
       const m = measurements.get(p.id);
-      const local = m.center.clone();
-      local.y -= m.size.y * 0.3;
-      local.x += (Math.random() - 0.5) * m.size.x * 0.38;
-      local.z += (Math.random() - 0.5) * m.size.z * 0.38;
+      let local;
+      if (p.clayHoles && p.clayHoles.length) {
+        // ooze straight out of a parted clay opening
+        const h = p.clayHoles[Math.floor(Math.random() * p.clayHoles.length)];
+        local = h.p.clone().addScaledVector(h.n, 0.004);
+      } else {
+        local = m.center.clone();
+        local.y -= m.size.y * 0.3;
+        local.x += (Math.random() - 0.5) * m.size.x * 0.38;
+        local.z += (Math.random() - 0.5) * m.size.z * 0.38;
+      }
       p.root.updateWorldMatrix(true, false);
       spawnLiquid(p, p.root.localToWorld(local), 1, 'leak');
     }
@@ -871,9 +893,13 @@ export function createSquishyShop({
   const UP_AXIS = new THREE.Vector3(0, 1, 0);
   const RIGHT_AXIS = new THREE.Vector3(1, 0, 0);
 
+  /* A cracked crisp shell breaks along faceted shard edges, not soft waves:
+     a triangle wave gives each hole a few straight sides (the same formula
+     runs in the tear shader, so the shader cut and the JS hit test agree). */
+  const triWave = (x) => Math.abs((x - Math.floor(x)) - 0.5) * 2 - 0.5;
   const tearRagged = (t, ang) => t.r * (
-    0.88 + 0.085 * Math.sin(ang * 5 + t.phase) + 0.055 * Math.sin(ang * 9 - t.phase * 1.3)
-    + 0.035 * Math.sin(ang * 15 + t.phase * 0.7)
+    0.9 + 0.1 * triWave(ang * 0.6366 + t.phase) + 0.055 * triWave(ang * 1.114 - t.phase * 1.7)
+    + 0.03 * Math.sin(ang * 13 + t.phase)
   );
 
   function tangentBasis(n) {
@@ -958,7 +984,8 @@ export function createSquishyShop({
     p.decorSet = new WeakSet();
     const warp = `vec4 bs = uTearBasis[i];
     rel += ((1.0 / bs.w) - 1.0) * dot(rel, bs.xyz) * bs.xyz;`;
-    const raggedExpr = 'disc.w * (0.88 + 0.085 * sin(ang * 5.0 + ph) + 0.055 * sin(ang * 9.0 - ph * 1.3) + 0.035 * sin(ang * 15.0 + ph * 0.7))';
+    const raggedExpr = 'disc.w * (0.9 + 0.1 * tri(ang * 0.6366 + ph) + 0.055 * tri(ang * 1.114 - ph * 1.7) + 0.03 * sin(ang * 13.0 + ph))';
+    const triFn = 'float tri(float x) { return abs(fract(x) - 0.5) * 2.0 - 0.5; }';
     p.shell.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       // seeds, leaves, stems and crust pearls are decorations: they are never
@@ -993,7 +1020,8 @@ uniform mat4 uTearInv;
 uniform vec4 uTearDisc[${MAX_TEARS}];
 uniform vec4 uTearAxis[${MAX_TEARS}];
 uniform vec4 uTearBasis[${MAX_TEARS}];
-uniform int uTearCount;`)
+uniform int uTearCount;
+${triFn}`)
             .replace('#include <color_fragment>', `#include <color_fragment>
 {
   // pale inner crisp layer showing in a thin band around every tear
@@ -1146,45 +1174,283 @@ uniform int uTearCount;`)
         : remaining > 0.55 ? 'cracked' : 'critical';
   }
 
+  /* ---------- Matte soft-clay layer: kneading parts it and the flow oozes out */
+  const MAX_CLAY_HOLES = 16;
+  const clayRagged = (t, ang) => t.r * (
+    0.9 + 0.09 * triWave(ang * 0.6366 + t.phase) + 0.05 * triWave(ang * 1.114 - t.phase * 1.9)
+  );
+
+  function insideClayHoles(p, local) {
+    const holes = p.clayHoles;
+    if (!holes || !holes.length) return false;
+    for (const t of holes) {
+      const dx = local.x - t.p.x, dy = local.y - t.p.y, dz = local.z - t.p.z;
+      // elongated openings (folded-in filling bands) are ovals along `g`
+      let rx = dx, ry = dy, rz = dz;
+      if (t.e > 1.0001) {
+        const al = dx * t.g.x + dy * t.g.y + dz * t.g.z;
+        const kk = 1 / t.e - 1;
+        rx += kk * al * t.g.x;
+        ry += kk * al * t.g.y;
+        rz += kk * al * t.g.z;
+      }
+      const d = Math.hypot(rx, ry, rz);
+      if (d > t.r * 1.08) continue;
+      const ang = Math.atan2(rx * t.b.x + ry * t.b.y + rz * t.b.z, rx * t.t.x + ry * t.t.y + rz * t.t.z);
+      if (d < clayRagged(t, ang)) return true;
+    }
+    return false;
+  }
+
+  function pushClayUniform(p) {
+    const uni = p.clayUni;
+    if (!uni) return;
+    uni.uClayCount.value = p.clayHoles.length;
+    for (let i = 0; i < MAX_CLAY_HOLES; i++) {
+      const t = p.clayHoles[i];
+      if (t) {
+        uni.uClayDisc.value[i].set(t.p.x, t.p.y, t.p.z, t.r);
+        uni.uClayAxis.value[i].set(t.n.x, t.n.y, t.n.z, t.phase);
+        uni.uClayBasis.value[i].set(t.g.x, t.g.y, t.g.z, t.e);
+      } else {
+        uni.uClayDisc.value[i].set(0, 0, 0, 0);
+        uni.uClayAxis.value[i].set(0, 0, 1, 0);
+        uni.uClayBasis.value[i].set(1, 0, 0, 1);
+      }
+    }
+  }
+
+  /* Clone the clay materials for one placement and inject a soft parting cut:
+     kneading deep enough parts the clay like thumbed plasticine and the glossy
+     flowing filling underneath shows through. */
+  function ensureClayUniforms(p) {
+    if (p.clayUni || !p.clay) return p.clayUni;
+    const uni = {
+      uClayInv: { value: new THREE.Matrix4() },
+      uClayDisc: { value: Array.from({ length: MAX_CLAY_HOLES }, () => new THREE.Vector4(0, 0, 0, 0)) },
+      uClayAxis: { value: Array.from({ length: MAX_CLAY_HOLES }, () => new THREE.Vector4(0, 0, 1, 0)) },
+      uClayBasis: { value: Array.from({ length: MAX_CLAY_HOLES }, () => new THREE.Vector4(1, 0, 0, 1)) },
+      uClayCount: { value: 0 },
+    };
+    const clones = new Map();
+    const restore = [];
+    p.root.updateWorldMatrix(true, true);
+    uni.uClayInv.value.copy(p.root.matrixWorld).invert();
+    p.clay.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const src = o.material;
+      let mat = clones.get(src.uuid);
+      if (!mat) {
+        mat = src.clone();
+        mat.userData.baseColor = mat.color.clone();
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uClayInv = uni.uClayInv;
+          shader.uniforms.uClayDisc = uni.uClayDisc;
+          shader.uniforms.uClayAxis = uni.uClayAxis;
+          shader.uniforms.uClayBasis = uni.uClayBasis;
+          shader.uniforms.uClayCount = uni.uClayCount;
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vClayWorld;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvClayWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+varying vec3 vClayWorld;
+uniform mat4 uClayInv;
+uniform vec4 uClayDisc[${MAX_CLAY_HOLES}];
+uniform vec4 uClayAxis[${MAX_CLAY_HOLES}];
+uniform vec4 uClayBasis[${MAX_CLAY_HOLES}];
+uniform int uClayCount;
+float tri(float x) { return abs(fract(x) - 0.5) * 2.0 - 0.5; }`)
+            .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+{
+  vec3 cp = (uClayInv * vec4(vClayWorld, 1.0)).xyz;
+  for (int i = 0; i < ${MAX_CLAY_HOLES}; i++) {
+    if (i >= uClayCount) break;
+    vec4 disc = uClayDisc[i];
+    vec3 rel = cp - disc.xyz;
+    vec4 bs = uClayBasis[i];
+    rel += ((1.0 / bs.w) - 1.0) * dot(rel, bs.xyz) * bs.xyz;
+    if (dot(rel, rel) > disc.w * disc.w * 1.15) continue;
+    vec3 nrm = normalize(uClayAxis[i].xyz);
+    vec3 tng = abs(nrm.y) < 0.9 ? normalize(cross(nrm, vec3(0.0, 1.0, 0.0))) : normalize(cross(nrm, vec3(1.0, 0.0, 0.0)));
+    vec3 bin = cross(nrm, tng);
+    float ang = atan(dot(rel, bin), dot(rel, tng) + 1e-5);
+    float ph = uClayAxis[i].w;
+    float rr = disc.w * (0.9 + 0.09 * tri(ang * 0.6366 + ph) + 0.05 * tri(ang * 1.114 - ph * 1.9));
+    if (length(rel) < rr) discard;
+  }
+}`);
+        };
+        mat.customProgramCacheKey = () => 'clay-open-v1';
+        mat.needsUpdate = true;
+        clones.set(src.uuid, mat);
+      }
+      restore.push({ mesh: o, material: src });
+      o.material = mat;
+    });
+    p.clayUni = uni;
+    p.clayMats = [...clones.values()];
+    p.clayRestore = restore;
+    applyOil(p);
+    return uni;
+  }
+
+  /* Box estimate of how far the flowing core sits behind the clay in
+     direction `n`; used as a fallback when the flow raycast finds nothing. */
+  function clayGapAt(p, n) {
+    const clayB = p.coreBox, flowB = p.flowBox;
+    if (!clayB || !flowB) return 0.01;
+    return Math.max(0.003,
+      Math.abs(n.x) * (clayB.half.x - flowB.half.x)
+      + Math.abs(n.y) * (clayB.half.y - flowB.half.y)
+      + Math.abs(n.z) * (clayB.half.z - flowB.half.z)
+      - n.dot(flowB.off.clone().sub(clayB.off)));
+  }
+
+  /* How far the flowing centre actually sits behind the clay surface at a
+     spot. Measured by raycasting the (already bulged/dented) flow itself, so
+     the opening and its plug are sized to the real layers at that point. */
+  const flowRay = new THREE.Raycaster();
+  const flowInv = new THREE.Matrix4();
+  function flowDepthAt(p, local, n) {
+    if (!p.core) return clayGapAt(p, n);
+    p.root.updateWorldMatrix(true, true);
+    const oW = local.clone().addScaledVector(n, 0.004).applyMatrix4(p.root.matrixWorld);
+    const dW = n.clone().negate().transformDirection(p.root.matrixWorld).normalize();
+    flowRay.set(oW, dW);
+    flowRay.near = 0;
+    flowRay.far = 0.8;
+    const hits = flowRay.intersectObject(p.core, true);
+    if (hits.length) {
+      flowInv.copy(p.root.matrixWorld).invert();
+      const d = hits[0].point.clone().applyMatrix4(flowInv).sub(local).dot(n);
+      if (d > 0.003) return d;
+    }
+    return clayGapAt(p, n);
+  }
+
+  /* Part the clay at a thumbed spot; `frac` is how much of the local flow
+     depth the opening takes (0.3 at first parting → 0.52 fully kneaded).
+     Returns { hole, fresh, grew }. */
+  function addClayOpening(p, local, normal, frac, now, opt = null) {
+    if (!p.clay) return null;
+    ensureSoftBody(p);
+    ensureClayUniforms(p);
+    if (!p.clayHoles) p.clayHoles = [];
+    const n = normal.clone().normalize();
+    const centre = local.clone();
+    const elong = opt && opt.e > 1.05 ? opt.e : 1;
+    // the hole is sized to the real flow depth under this spot, but never so
+    // wide that it could look past the narrow flow of a tall cup or bottle,
+    // and never thicker than the clay itself
+    const depth = flowDepthAt(p, centre, n);
+    const fb = p.flowBox;
+    const minF = fb ? Math.min(fb.half.x, fb.half.z) : depth;
+    const rCap = Math.max(0.004, Math.min(0.62 * minF, depth * 1.5));
+    const growK = clamp((frac - 0.3) / 0.22, 0, 1);
+    let radius = Math.min(rCap, Math.max(depth * frac, rCap * (0.5 + 0.5 * growK)));
+    // an elongated opening (a folded-in band of filling) may not reach past
+    // the flow's silhouette at its ends
+    if (elong > 1.05) radius = Math.min(radius, (0.92 * minF) / elong);
+    // grow a nearby opening instead of piling holes on top of each other
+    // (elongated bands are always their own opening)
+    let near = null, best = Infinity;
+    if (elong <= 1.05) {
+      for (const q of p.clayHoles) {
+        const d = q.p.distanceTo(centre);
+        if (d < q.r * 0.9 + radius && d < best) { best = d; near = q; }
+      }
+    }
+    let T = near, fresh = false, grew = false;
+    if (near) {
+      if (radius > near.r * 1.06) {
+        near.r = Math.min(radius, near.r * 1.5 + 0.002);
+        grew = true;
+      }
+    } else if (p.clayHoles.length >= MAX_CLAY_HOLES) {
+      let bd = Infinity;
+      for (const q of p.clayHoles) {
+        const d = q.p.distanceToSquared(centre);
+        if (d < bd) { bd = d; T = q; }
+      }
+      if (radius > T.r * 1.06) {
+        T.r = Math.min(radius, T.r * 1.4 + 0.001);
+        grew = true;
+      }
+    } else {
+      const { t, b } = tangentBasis(n);
+      let g = t;
+      if (elong > 1.05) {
+        // project the band direction into the opening's tangent plane
+        g = opt.g.clone().addScaledVector(n, -opt.g.dot(n));
+        if (g.lengthSq() < 1e-8) g = t;
+        g.normalize();
+      }
+      T = { p: centre.clone(), n, t, b, r: radius, phase: p.hits * 1.3 + p.index * 0.7, restDepth: depth, bulge: null, g, e: elong };
+      p.clayHoles.push(T);
+      fresh = true;
+      grew = true;
+    }
+    p.clay.visible = true;
+    p.core.visible = true;
+    if (!grew) return { hole: T, fresh, grew };
+    pushClayUniform(p);
+    if (fresh) {
+      // oil seeps out around the freshly parted clay
+      addOil(p, T.e > 1.05 ? 0.03 : 0.07);
+      const smears = T.e > 1.05 ? (opt && opt.smear ? 1 : 0) : 1 + (Math.random() < 0.5 ? 1 : 0);
+      if (smears) smearAround(p, T.p, n, T.r, smears);
+    }
+    // The glossy flow wells up into the parted clay as one soft plug per
+    // opening. Its lift is an absolute target measured from the rest depth
+    // taken when the opening first appeared, so growing the opening just tops
+    // the same plug up: a touch below the clay surface when first parted,
+    // crowning it flush as the knead deepens.
+    const d0 = T.restDepth || depth;
+    const sigma = Math.max(T.r * (1.2 + 0.3 * (T.e - 1)), 0.008);
+    const amp = d0 * (0.9 + 0.1 * growK) + T.r * 0.1;
+    if (!p.bulges) p.bulges = [];
+    if (T.bulge) {
+      T.bulge.p.copy(T.p).addScaledVector(n, -d0);
+      T.bulge.n.copy(n);
+      T.bulge.sigma = sigma;
+      T.bulge.amp = amp;
+      T.bulge.t0 = now;
+    } else {
+      T.bulge = {
+        p: T.p.clone().addScaledVector(n, -d0), n, sigma, amp, t0: now,
+        e: 1, g: new THREE.Vector3(0, 1, 0), target: 'flow',
+      };
+      p.bulges.push(T.bulge);
+    }
+    while (p.bulges.length > 40) {
+      const old = p.bulges.shift();
+      for (const q of p.clayHoles) if (q.bulge === old) q.bulge = null;
+    }
+    return { hole: T, fresh, grew };
+  }
+
   /* ---------- Soft filling body (local bulge through tears + kneading dent) */
   const softBodies = new WeakMap();
 
-  function ensureSoftBody(p) {
-    const had = softBodies.get(p);
-    if (had) return had;
+  /* Register a group of meshes (clay, flow, stuck shards, oil smears) as part
+     of the soft body: each mesh gets its own geometry copy and a rest pose in
+     root-local space, so every field (bulge / dent / roll) moves them together.
+     Later additions (shards and smears appear as the shell breaks) reuse it. */
+  const softRootInv = new THREE.Matrix4();
+  function registerSoftRecords(p, group, layer) {
+    const sb = softBodies.get(p);
+    if (!sb || !group) return;
     p.root.updateWorldMatrix(true, true);
-    const rootInv = new THREE.Matrix4().copy(p.root.matrixWorld).invert();
-    if (!p.coreBox) {
-      // measured through rootInv × mesh so the boxes are pose independent
-      // (a press lands while the product is still squashed by the charge)
-      const sbBox = new THREE.Box3();
-      const cbBox = new THREE.Box3();
-      const m4 = new THREE.Matrix4();
-      const gb = new THREE.Box3();
-      const collect = (group, target) => {
-        group.traverse((o) => {
-          if (!o.isMesh || !o.geometry) return;
-          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-          m4.multiplyMatrices(rootInv, o.matrixWorld);
-          gb.copy(o.geometry.boundingBox).applyMatrix4(m4);
-          target.union(gb);
-        });
-      };
-      collect(p.shell, sbBox);
-      collect(p.core, cbBox);
-      const sc = sbBox.getCenter(new THREE.Vector3());
-      const cc = cbBox.getCenter(new THREE.Vector3());
-      const cs = cbBox.getSize(new THREE.Vector3());
-      p.coreBox = { half: cs.multiplyScalar(0.5), off: cc.sub(sc) };
-    }
-    const meshes = [];
-    p.core.traverse((o) => {
+    softRootInv.copy(p.root.matrixWorld).invert();
+    group.traverse((o) => {
       if (!o.isMesh || !o.geometry || !o.geometry.getAttribute('position')) return;
+      if (sb.meshes.some((r) => r.mesh === o)) return;
       const orig = o.geometry;
       const geo = orig.clone();
       o.geometry = geo;
       const pos = geo.getAttribute('position');
-      const rel = new THREE.Matrix4().multiplyMatrices(rootInv, o.matrixWorld);
+      const rel = new THREE.Matrix4().multiplyMatrices(softRootInv, o.matrixWorld);
       const invRel = rel.clone().invert();
       const baseRoot = new Float32Array(pos.count * 3);
       const v = new THREE.Vector3();
@@ -1196,12 +1462,55 @@ uniform int uTearCount;`)
       }
       geo.computeBoundingSphere();
       if (geo.boundingSphere) geo.boundingSphere.radius *= 1.35;
-      meshes.push({ mesh: o, orig, geo, pos, baseRoot, invRel, count: pos.count });
+      sb.meshes.push({ mesh: o, orig, geo, pos, baseRoot, invRel, count: pos.count, layer });
     });
-    const sb = { meshes };
+  }
+
+  function ensureSoftBody(p) {
+    const had = softBodies.get(p);
+    if (had) return had;
+    p.root.updateWorldMatrix(true, true);
+    const rootInv = new THREE.Matrix4().copy(p.root.matrixWorld).invert();
+    const boxOf = (group) => {
+      const b = new THREE.Box3();
+      const m4 = new THREE.Matrix4();
+      const gb = new THREE.Box3();
+      group.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        m4.multiplyMatrices(rootInv, o.matrixWorld);
+        gb.copy(o.geometry.boundingBox).applyMatrix4(m4);
+        b.union(gb);
+      });
+      return b;
+    };
+    if (!p.coreBox) {
+      // measured through rootInv × mesh so the boxes are pose independent
+      // (a press lands while the product is still squashed by the charge)
+      const sbBox = boxOf(p.shell);
+      const clayGroup = p.clay || p.core;
+      const clBox = boxOf(clayGroup);
+      const flBox = boxOf(p.core);
+      const sc = sbBox.getCenter(new THREE.Vector3());
+      const clc = clBox.getCenter(new THREE.Vector3());
+      const flc = flBox.getCenter(new THREE.Vector3());
+      const cls = clBox.getSize(new THREE.Vector3());
+      const fls = flBox.getSize(new THREE.Vector3());
+      // coreBox = the layer right under the shell (matte clay); flowBox = the innermost filling
+      p.coreBox = { half: cls.multiplyScalar(0.5), off: clc.clone().sub(sc) };
+      p.flowBox = { half: fls.multiplyScalar(0.5), off: flc.clone().sub(sc) };
+    }
+    const sb = { meshes: [] };
     softBodies.set(p, sb);
+    registerSoftRecords(p, p.clay, 'clay');
+    registerSoftRecords(p, p.core, 'flow');
     return sb;
   }
+
+  const sstep = (x) => {
+    const t = clamp(x, 0, 1);
+    return t * t * (3 - 2 * t);
+  };
 
   function applySoftField(p, now) {
     const sb = softBodies.get(p);
@@ -1209,20 +1518,34 @@ uniform int uTearCount;`)
     const k = p.knead;
     const tears = p.bulges || [];
     const kneadOn = !!k && (Math.abs(k.depth) > 2e-5 || Math.abs(k.vel) > 1e-4);
-    if (!tears.length && !kneadOn) return;
+    const roll = p.roll || null;
+    const rollOn = !!roll && roll.amt > 0.002;
+    if (!tears.length && !kneadOn && !rollOn) return;
     for (const b of tears) {
       const age = (now - b.t0) / 1000;
       b._g = age >= 0.8 ? 1 : Math.max(0, 1 - Math.exp(-age * 18) * Math.cos(age * 20));
     }
+    // roll constants hoisted out of the vertex loop
+    const rc = rollOn ? roll.c : null, ra = rollOn ? roll.a : null;
+    const ru = rollOn ? roll.u : null, rw2 = rollOn ? roll.w : null;
+    const Rsw = rollOn ? roll.Rsw : 0, Rsw2 = Rsw * Rsw;
+    const kLambda = rollOn ? TAU / roll.lambda : 0;
+    const tipS2 = rollOn ? 2 * (0.17 * Rsw) * (0.17 * Rsw) : 1;
+    const rollAmp = rollOn ? roll.A * roll.amt : 0;
+    const rollTw = rollOn ? roll.twist : 0;
     for (const rec of sb.meshes) {
       const arr = rec.pos.array;
       const br = rec.baseRoot;
       const ie = rec.invRel.elements;
+      const flowLayer = rec.layer === 'flow';
       for (let i = 0; i < rec.count; i++) {
         const x = br[i * 3], y = br[i * 3 + 1], z = br[i * 3 + 2];
         let dx = 0, dy = 0, dz = 0;
         for (let j = 0; j < tears.length; j++) {
           const b = tears[j];
+          // flow-targeted bulges only move the filling; clay bulges mostly move the clay
+          const bw = b.target === 'flow' ? (flowLayer ? 1.0 : 0) : (flowLayer ? 0.4 : 1);
+          if (bw === 0) continue;
           let ex = x - b.p.x, ey = y - b.p.y, ez = z - b.p.z;
           if (b.e > 1.0001) {
             const along = ex * b.g.x + ey * b.g.y + ez * b.g.z;
@@ -1234,17 +1557,64 @@ uniform int uTearCount;`)
           const d2 = ex * ex + ey * ey + ez * ez;
           const s2 = b.sigma * b.sigma;
           if (d2 > s2 * 7.5) continue;
-          const w = Math.exp(-d2 / (2 * s2)) * b.amp * b._g;
+          const w = Math.exp(-d2 / (2 * s2)) * b.amp * b._g * bw;
           dx += b.n.x * w;
           dy += b.n.y * w;
           dz += b.n.z * w;
         }
+        if (rollOn) {
+          // rolled filling: a spiral ridge winds around the pressed side and
+          // rises into a tip (泥尖) at its centre; the flow follows the clay
+          const ex = x - rc.x, ey = y - rc.y, ez = z - rc.z;
+          const h = ex * ra.x + ey * ra.y + ez * ra.z;
+          const rx = ex - ra.x * h, ry = ey - ra.y * h, rz = ez - ra.z * h;
+          const rho2 = rx * rx + ry * ry + rz * rz;
+          if (rho2 < Rsw2) {
+            const hf = sstep(h / (0.5 * roll.R));
+            if (hf > 0.001) {
+              const rho = Math.sqrt(rho2);
+              const rn = rho / Rsw;
+              const win = Math.pow(1 - rn * rn, 0.85) * hf;
+              let ridge = 0;
+              if (rho > 1e-5) {
+                const ct = (rx * ru.x + ry * ru.y + rz * ru.z) / rho;
+                const st = (rx * rw2.x + ry * rw2.y + rz * rw2.z) / rho;
+                const ph = Math.atan2(st, ct) - kLambda * rho + rollTw;
+                ridge = Math.pow(0.5 + 0.5 * Math.cos(ph), 2.2) * sstep(rho / (0.2 * Rsw));
+              }
+              const tip = 1.45 * Math.exp(-rho2 / tipS2) * sstep(h / (0.55 * roll.R));
+              // ridge crests rise, the valleys between them sink a little, and
+              // the centre swells into the tip (泥尖)
+              const lift = rollAmp * (flowLayer ? 0.93 : 1) * (win * (0.86 * ridge - 0.12 * (1 - ridge)) + tip);
+              dx += ra.x * lift;
+              dy += ra.y * lift;
+              dz += ra.z * lift;
+              // winding: the middle turns around the axis more than the rim,
+              // so the surface (and the shards and oil on it) visibly swirls
+              const tw = rollTw * 0.32 * (1 - rn) * (1 - rn);
+              if (tw > 0.002) {
+                const cs = Math.cos(tw) - 1, sn = Math.sin(tw);
+                // a × r  (a is unit, r ⟂ a)
+                const cx2 = ra.y * rz - ra.z * ry;
+                const cy2 = ra.z * rx - ra.x * rz;
+                const cz2 = ra.x * ry - ra.y * rx;
+                dx += rx * cs + cx2 * sn;
+                dy += ry * cs + cy2 * sn;
+                dz += rz * cs + cz2 * sn;
+              }
+            }
+          }
+        }
+        // The kneading dent is aimed at the already-bulged / already-rolled
+        // position (k.p is a point on the deformed surface the finger touched),
+        // so poking the tip of a rolled swirl dents exactly where you press.
         if (kneadOn) {
-          const ex = x - k.p.x, ey = y - k.p.y, ez = z - k.p.z;
+          const dentW = flowLayer ? (k.onFlow ? 1.0 : 0.42) : 1;
+          const ex = x + dx - k.p.x, ey = y + dy - k.p.y, ez = z + dz - k.p.z;
           const d2 = ex * ex + ey * ey + ez * ez;
           const s2 = k.sigma * k.sigma;
           if (d2 < s2 * 8) {
-            const w = Math.exp(-d2 / (2 * s2));
+            const w = Math.exp(-d2 / (2 * s2)) * dentW;
             const push = k.depth * w;
             dx -= k.n.x * push;
             dy -= k.n.y * push;
@@ -1262,13 +1632,17 @@ uniform int uTearCount;`)
         arr[i * 3 + 2] = ie[2] * vx + ie[6] * vy + ie[10] * vz + ie[14];
       }
       rec.pos.needsUpdate = true;
+      // re-shade the deformed surface so dents, bulges and the rolled swirl
+      // catch the light instead of keeping the rest-pose normals
+      rec.geo.computeVertexNormals();
     }
   }
 
   function updateSoftBodies(dt, now) {
     for (const p of placements) {
       const k = p.knead;
-      if (!k && !(p.bulges && p.bulges.length)) continue;
+      const roll = p.roll;
+      if (!k && !(p.bulges && p.bulges.length) && !roll) continue;
       if (k) {
         const acc = (k.target - k.depth) * k.K - k.vel * k.C;
         k.vel += acc * dt;
@@ -1278,28 +1652,522 @@ uniform int uTearCount;`)
           k.vel = 0;
         }
       }
+      let rollDirty = false;
+      if (roll) {
+        // the rolled shape eases in as the finger circles, so it visibly winds up
+        const d = roll.target - roll.amt;
+        if (Math.abs(d) > 0.0006) {
+          roll.amt += d * Math.min(1, dt * 7.5);
+          rollDirty = true;
+        } else if (roll.amt !== roll.target) {
+          roll.amt = roll.target;
+          rollDirty = true;
+        }
+        const tw = roll.amt * 2.6;
+        if (tw !== roll.twist) {
+          roll.twist = tw;
+          rollDirty = true;
+        }
+      }
       const growing = p.bulges && p.bulges.some((b) => now - b.t0 < 820);
-      if (k || growing) applySoftField(p, now);
+      if (k || growing || rollDirty) applySoftField(p, now);
     }
   }
 
-  function beginKnead(p, hit) {
+  /* ---------- Broken-shell shards: crisp flakes left stuck on the soft insides ----------
+     Like the reference salted-egg toy, a cracked shell does not vanish: it
+     breaks into faceted flakes that cling to the clay (and stay stuck there
+     after the rest of the skin is peeled), moving with the soft body. */
+  const MAX_SHARDS = 30;
+  const MAX_SMEARS = 18;
+  const shardMatCache = new Map();
+
+  function makeShardGeometry(rnd) {
+    const sides = 3 + Math.floor(rnd() * 3); // 3..5 straight edges
+    const pts = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * TAU + (rnd() - 0.5) * 0.7;
+      const rr = 0.62 + rnd() * 0.48;
+      pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+    }
+    // fan around a slightly bent centre: facets catch the light differently
+    const bend = 0.12 + rnd() * 0.22;
+    const verts = [];
+    for (let i = 0; i < sides; i++) {
+      const a = pts[i], b = pts[(i + 1) % sides];
+      verts.push(0, 0, bend, a[0], a[1], 0, b[0], b[1], 0);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function makeSplatGeometry(rnd, sides = 9) {
+    const pts = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * TAU + (rnd() - 0.5) * 0.35;
+      const rr = 0.76 + rnd() * 0.36;
+      pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+    }
+    const verts = [0, 0, 0.03];
+    const norms = [0, 0, 1];
+    for (let i = 0; i < sides; i++) {
+      const a = pts[i], b = pts[(i + 1) % sides];
+      verts.push(a[0], a[1], 0, b[0], b[1], 0);
+      norms.push(0, 0, 1, 0, 0, 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(norms, 3));
+    return geo;
+  }
+
+  /* The flakes wear the product's own shell colour (the biggest skin mesh). */
+  function shellColorOf(p) {
+    if (p.shardHex) return p.shardHex;
+    let hex = '#e8c9a0';
+    let best = 0;
+    const tb = new THREE.Box3(), ts = new THREE.Vector3();
+    p.shell.updateWorldMatrix(true, true);
+    p.shell.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!mat || !mat.color) return;
+      tb.setFromObject(o).getSize(ts);
+      const s = ts.length();
+      if (s > best) { best = s; hex = '#' + mat.color.getHexString(); }
+    });
+    p.shardHex = hex;
+    return hex;
+  }
+
+  function shardMat(hex) {
+    let m = shardMatCache.get(hex);
+    if (!m) {
+      m = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), 0.07),
+        roughness: 0.56, metalness: 0, clearcoat: 0.16, clearcoatRoughness: 0.5,
+        flatShading: true, side: THREE.DoubleSide,
+      });
+      shardMatCache.set(hex, m);
+    }
+    return m;
+  }
+
+  /* Glossy, slightly see-through oil / filling material for smears and puddles. */
+  const oilMats = new Map();
+  function oilMat(hex) {
+    let m = oilMats.get(hex);
+    if (!m) {
+      m = new THREE.MeshPhysicalMaterial({
+        color: hex, roughness: 0.07, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05,
+        transparent: true, opacity: 0.86, depthWrite: false, envMapIntensity: 1.4,
+        side: THREE.DoubleSide,
+      });
+      oilMats.set(hex, m);
+    }
+    return m;
+  }
+
+  /* Flakes stuck around a fresh tear, sitting on the clay that swells into it. */
+  function spawnShards(p, local, n, t, b, radius, gap) {
+    if (!p.clay) return 0;
+    ensureSoftBody(p);
+    const ch = p.coreBox.half;
+    const Rc = Math.max(0.012, ((ch.x + ch.y + ch.z) / 3) * 0.92);
+    if (!p.shardGroup) {
+      p.shardGroup = new THREE.Group();
+      p.shardGroup.name = 'squishy_shards';
+      p.root.add(p.shardGroup);
+      p.shardCount = 0;
+    }
+    if (p.shardCount >= MAX_SHARDS) return 0;
+    const mat = shardMat(shellColorOf(p));
+    const sigma = Math.max(radius * 0.8, 0.01);
+    const want = 2 + Math.floor(Math.random() * 2);
+    const qBasis = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, b, n));
+    const axis = new THREE.Vector3();
+    const qTilt = new THREE.Quaternion();
+    let made = 0;
+    for (let i = 0; i < want && p.shardCount < MAX_SHARDS; i++) {
+      const d = radius * (0.28 + Math.random() * 0.52);
+      const ang = Math.random() * TAU;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const tx = t.x * ca + b.x * sa, ty = t.y * ca + b.y * sa, tz = t.z * ca + b.z * sa;
+      const w = Math.exp(-(d * d) / (2 * sigma * sigma));
+      const hgt = gap * (0.55 * w - 1) - (d * d) / (2 * Rc) + 0.0045 + Math.random() * 0.002;
+      const mesh = new THREE.Mesh(makeShardGeometry(Math.random), mat);
+      mesh.position.set(
+        local.x + tx * d + n.x * hgt,
+        local.y + ty * d + n.y * hgt,
+        local.z + tz * d + n.z * hgt,
+      );
+      // lay the flake in the tear's tangent plane, then tip it like a lifted shard
+      const a2 = Math.random() * TAU;
+      axis.set(t.x * Math.cos(a2) + b.x * Math.sin(a2), t.y * Math.cos(a2) + b.y * Math.sin(a2), t.z * Math.cos(a2) + b.z * Math.sin(a2)).normalize();
+      qTilt.setFromAxisAngle(axis, (Math.random() - 0.3) * 0.95);
+      mesh.quaternion.copy(qTilt).multiply(qBasis);
+      const s = radius * (0.15 + Math.random() * 0.17);
+      mesh.scale.set(s * (0.8 + Math.random() * 0.5), s * (0.55 + Math.random() * 0.5), s);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.renderOrder = 1;
+      p.shardGroup.add(mesh);
+      p.shardCount++;
+      made++;
+    }
+    if (made) registerSoftRecords(p, p.shardGroup, 'clay');
+    return made;
+  }
+
+  /* ---------- Oiliness: the more the filling is worked, the glossier it gets ---------- */
+  function applyOil(p) {
+    const o = clamp(p.oil || 0, 0, 1);
+    if (!p.clayMats) return;
+    for (const m of p.clayMats) {
+      // dewy plasticine rather than mirror: glossy enough to read as oily
+      m.roughness = 0.82 - 0.24 * o;
+      m.clearcoat = 0.03 + 0.3 * o;
+      m.clearcoatRoughness = 0.55 - 0.24 * o;
+      m.envMapIntensity = 0.74 + 0.2 * o;
+      if (m.userData.baseColor) m.color.copy(m.userData.baseColor).multiplyScalar(1 - 0.13 * o);
+    }
+  }
+
+  function addOil(p, amount) {
+    if (!p.clay) return;
+    const before = p.oil || 0;
+    p.oil = clamp(before + amount, 0, 1);
+    if (p.oil !== before) applyOil(p);
+  }
+
+  function smearRadius(p) {
+    const ch = p.coreBox ? p.coreBox.half : null;
+    return ch ? Math.max(0.02, (ch.x + ch.y + ch.z) / 3 * 0.9) : 0.05;
+  }
+
+  /* One glossy oil patch on the clay, `d` away from `centre` along the
+     tangent plane and tilted to follow the body's curvature. */
+  function spawnOilSmear(p, centre, n, d, ang, size, hex) {
+    if (!p.clay) return null;
+    ensureSoftBody(p);
+    if (!p.smearGroup) {
+      p.smearGroup = new THREE.Group();
+      p.smearGroup.name = 'squishy_oil';
+      p.root.add(p.smearGroup);
+      p.smearCount = 0;
+    }
+    if (p.smearCount >= MAX_SMEARS) return null;
+    const fx = SQUISH_FX[p.def.id] || FALLBACK_FX;
+    const { t, b } = tangentBasis(n);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const dir = new THREE.Vector3(t.x * ca + b.x * sa, t.y * ca + b.y * sa, t.z * ca + b.z * sa);
+    const side = new THREE.Vector3().crossVectors(n, dir).normalize();
+    const Reff = smearRadius(p);
+    const drop = (d * d) / (2 * Reff);
+    const qBasis = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, b, n));
+    const qTilt = new THREE.Quaternion().setFromAxisAngle(side, Math.atan2(d, Reff));
+    const mesh = new THREE.Mesh(makeSplatGeometry(Math.random), oilMat(hex || fx.color));
+    mesh.quaternion.copy(qTilt).multiply(qBasis);
+    mesh.position.copy(centre).addScaledVector(dir, d).addScaledVector(n, 0.0038 - drop);
+    mesh.scale.set(size, size * (0.72 + Math.random() * 0.36), size);
+    mesh.rotateZ(Math.random() * TAU);
+    mesh.renderOrder = 2;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    p.smearGroup.add(mesh);
+    p.smearCount++;
+    registerSoftRecords(p, p.smearGroup, 'clay');
+    return mesh;
+  }
+
+  function smearAround(p, centre, n, r0, count = 1, hex = null) {
+    let made = 0;
+    for (let i = 0; i < count; i++) {
+      const size = Math.max(0.0052, r0 * (0.85 + Math.random() * 0.55));
+      const d = r0 * (1.05 + Math.random() * 0.9) + size * 0.35;
+      if (spawnOilSmear(p, centre, n, d, Math.random() * TAU, size, hex)) made++;
+    }
+    return made;
+  }
+
+  /* ---------- Oil puddles: thick drops land on the floor and spread ---------- */
+  const puddlePool = [];
+  const puddleGeos = [];
+  let puddleNext = 0;
+  let puddleTotal = 0;
+  function initPuddles() {
+    for (let i = 0; i < 3; i++) puddleGeos.push(makeSplatGeometry(Math.random, 10));
+    for (let i = 0; i < 22; i++) {
+      const mesh = new THREE.Mesh(puddleGeos[i % 3], oilMat('#ffb347'));
+      mesh.visible = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.renderOrder = 1;
+      scene.add(mesh);
+      puddlePool.push({ mesh, life: 0, age: 0, size: 0.04, aspect: 1 });
+    }
+  }
+  initPuddles();
+
+  function addPuddle(x, z, size, hex) {
+    const mat = oilMat(hex);
+    for (const q of puddlePool) {
+      if (!q.mesh.visible || q.mesh.material !== mat) continue;
+      const dx = q.mesh.position.x - x, dz = q.mesh.position.z - z;
+      if (Math.hypot(dx, dz) < q.size * 1.05) {
+        // a drop landing in an existing puddle just makes it spread
+        q.size = Math.min(0.17, q.size * 1.05 + 0.004);
+        q.mesh.scale.set(q.size, q.size * q.aspect, 1);
+        q.mesh.position.x += (x - q.mesh.position.x) * 0.15;
+        q.mesh.position.z += (z - q.mesh.position.z) * 0.15;
+        q.age = 0;
+        q.life = Math.max(q.life, 30);
+        return q;
+      }
+    }
+    const q = puddlePool[puddleNext++ % puddlePool.length];
+    puddleTotal += 1;
+    q.mesh.material = mat;
+    q.mesh.visible = true;
+    q.mesh.position.set(x, 0.4415 + (puddleNext % 9) * 0.0002, z);
+    q.size = Math.max(0.018, Math.min(0.1, size));
+    q.aspect = 0.72 + Math.random() * 0.42;
+    q.life = 26 + Math.random() * 9;
+    q.age = 0;
+    q.mesh.rotation.set(-Math.PI / 2, 0, Math.random() * TAU);
+    q.mesh.scale.set(q.size, q.size * q.aspect, 1);
+    return q;
+  }
+
+  function updatePuddles(dt) {
+    for (const q of puddlePool) {
+      if (!q.mesh.visible) continue;
+      q.age += dt;
+      const left = q.life - q.age;
+      if (left <= 0) {
+        q.mesh.visible = false;
+        continue;
+      }
+      const k = left < 3 ? 0.3 + 0.7 * (left / 3) : 1; // shrinks away at the end
+      q.mesh.scale.set(q.size * k, q.size * q.aspect * k, 1);
+    }
+  }
+
+  /* ---------- Circle-to-roll: the reference toy's signature move ----------
+     With the crisp shell gone, drawing circles over the soft body rolls the
+     filling up: a spiral ridge winds around the pressed side and ends in a
+     raised tip (泥尖), the flow is folded in along the spiral, and the rolled
+     dough gets softer so poking the tip leaves a slow dent. */
+  const ROLL_TURNS = 1.5; // finger circles needed to roll it fully
+  const ROLL_SEAMS = [0.42, 0.66, 0.88];
+
+  function wrapAngle(a) {
+    while (a > Math.PI) a -= TAU;
+    while (a < -Math.PI) a += TAU;
+    return a;
+  }
+
+  function softCentre(p) {
+    const m = measurements.get(p.id);
+    return m.center.clone().add(p.coreBox.off);
+  }
+
+  function ensureRoll(p, local) {
+    if (p.roll) return p.roll;
+    ensureSoftBody(p);
+    const c = softCentre(p);
+    const a = local.clone().sub(c);
+    if (a.lengthSq() < 1e-8) a.set(0, 0, 1);
+    a.normalize();
+    const { t: u, b: w } = tangentBasis(a);
+    const ch = p.coreBox.half;
+    const ext = (d) => 1 / Math.sqrt((d.x / ch.x) ** 2 + (d.y / ch.y) ** 2 + (d.z / ch.z) ** 2);
+    const R = ext(a);
+    const Rl = Math.min(ext(u), ext(w));
+    p.roll = {
+      c, a, u, w, R, Rl, Rsw: Rl * 0.9, A: R * 0.56,
+      lambda: Rl * 0.68, amt: 0, target: 0, twist: 0, seams: 0, dirty: true,
+      ax: 0, ay: 0, an: 0,
+    };
+    return p.roll;
+  }
+
+  /* Aim the swirl under the middle of the circling finger (the centroid of
+     the stroke) instead of the first touch point, so it usually faces you. */
+  function reaimRoll(p, local) {
+    const roll = p.roll;
+    const a = local.clone().sub(roll.c);
+    if (a.lengthSq() < 1e-8) return;
+    a.normalize();
+    if (a.dot(roll.a) > 0.985) return;
+    const { t: u, b: w } = tangentBasis(a);
+    const ch = p.coreBox.half;
+    const ext = (d) => 1 / Math.sqrt((d.x / ch.x) ** 2 + (d.y / ch.y) ** 2 + (d.z / ch.z) ** 2);
+    roll.a.copy(a);
+    roll.u.copy(u);
+    roll.w.copy(w);
+    roll.R = ext(a);
+    roll.Rl = Math.min(ext(u), ext(w));
+    roll.Rsw = roll.Rl * 0.9;
+    roll.A = roll.R * 0.56;
+    roll.lambda = roll.Rl * 0.68;
+    roll.dirty = true;
+  }
+
+  /* Part the clay along the spiral ridge so the flow shows folded into the swirl. */
+  function openSwirlSeams(p, now) {
+    const roll = p.roll;
+    if (!roll || !p.clay) return 0;
+    ensureSoftBody(p);
+    ensureClayUniforms(p);
+    p.root.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(p.root.matrixWorld).invert();
+    const rc = new THREE.Raycaster();
+    const aW = roll.a.clone().transformDirection(p.root.matrixWorld).normalize();
+    const m = measurements.get(p.id);
+    const span = Math.max(m.size.x, m.size.y, m.size.z);
+    let made = 0;
+    for (let k = 0; k < 3; k++) {
+      // three windows along one arm of the spiral coil: together they read as
+      // the filling band wound up inside the clay (the tip stays clay)
+      const rho = roll.Rsw * (0.42 + 0.19 * k + 0.05 * Math.random());
+      const th = (TAU / roll.lambda) * rho - roll.twist + 0.7;
+      const ct = Math.cos(th), st = Math.sin(th);
+      const rx = roll.u.x * ct + roll.w.x * st, ry = roll.u.y * ct + roll.w.y * st, rz = roll.u.z * ct + roll.w.z * st;
+      // tangent of the spiral at this radius: the filling band runs along it
+      const kk = (rho * TAU) / roll.lambda;
+      const g = new THREE.Vector3(
+        rx - kk * (roll.u.x * st - roll.w.x * ct),
+        ry - kk * (roll.u.y * st - roll.w.y * ct),
+        rz - kk * (roll.u.z * st - roll.w.z * ct),
+      ).normalize();
+      // ray down the roll axis, just outside the body, onto the rolled surface
+      const oL = roll.c.clone().addScaledVector(roll.a, roll.R * 1.75);
+      oL.x += rx * rho; oL.y += ry * rho; oL.z += rz * rho;
+      rc.set(oL.applyMatrix4(p.root.matrixWorld), aW.clone().negate());
+      rc.near = 0;
+      rc.far = span * 3.2;
+      const hits = rc.intersectObject(p.clay, true);
+      let ok = null;
+      for (const h of hits) {
+        if (!h.object.isMesh || !h.object.visible) continue;
+        const loc = h.point.clone().applyMatrix4(inv);
+        if (insideClayHoles(p, loc)) continue;
+        const wn = h.face
+          ? h.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize()
+          : aW.clone();
+        if (wn.dot(aW) <= 0.05) continue; // only the front of the rolled dough
+        ok = { local: loc, n: wn.transformDirection(inv).normalize() };
+        break;
+      }
+      if (!ok) continue;
+      // an elongated window that follows the coil, so the filling reads as a
+      // band folded into the rolled clay
+      const res = addClayOpening(p, ok.local, ok.n, 0.3, now, { e: 2.8, g, smear: k === 0 });
+      if (res) made++;
+    }
+    return made;
+  }
+
+  /* Advance the roll while the finger circles; `dAng` is the swept angle (rad). */
+  function rollAdvance(p, dAng, event) {
+    const ps = state.pressStart;
+    const local = ps && ps.hit ? ps.hit.local : measurements.get(p.id).center;
+    const roll = ensureRoll(p, local);
+    const now = nowMs();
+    if (roll.target < 1) {
+      const before = roll.target;
+      roll.target = clamp(roll.target + dAng / (TAU * ROLL_TURNS), 0, 1);
+      addOil(p, (roll.target - before) * 0.14);
+      for (const th of ROLL_SEAMS) {
+        if (before < th && roll.target >= th) {
+          roll.seams++;
+          openSwirlSeams(p, now);
+          playSquish((SQUISH_FX[p.def.id] || FALLBACK_FX).kind, 0.62);
+          vibrate(12);
+        }
+      }
+      if (Math.floor(before * 4) !== Math.floor(roll.target * 4)) {
+        playSquish((SQUISH_FX[p.def.id] || FALLBACK_FX).kind, 0.4 + 0.18 * roll.target);
+        vibrate(8);
+      }
+      roll.dirty = true;
+    }
+    // the finger keeps a shallow dent wherever it circles
+    if (event) {
+      updateAimNdc(event);
+      const hit = pressHitAtCursor();
+      if (hit && (hit.type === 'clay' || hit.type === 'core')) {
+        if (roll.target < 0.55) {
+          // steer the swirl toward the centre of the circling stroke
+          roll.ax += event.clientX;
+          roll.ay += event.clientY;
+          roll.an += 1;
+          if (roll.an >= 3 && roll.an % 2 === 0) {
+            const rect = canvas.getBoundingClientRect();
+            const cx = roll.ax / roll.an, cy = roll.ay / roll.an;
+            if (rect.width && rect.height) {
+              raycaster.setFromCamera(new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1), camera);
+              raycaster.far = REACH;
+              const ch2 = probeHeld(p, raycaster);
+              if (ch2 && (ch2.type === 'clay' || ch2.type === 'core')) reaimRoll(p, ch2.local);
+            }
+          }
+        }
+        beginKnead(p, hit, 0.5);
+        p.knead.target = p.knead.maxDepth * 0.6;
+      } else if (p.knead) {
+        p.knead.target = 0;
+      }
+    }
+    refreshUI();
+  }
+
+  function startRoll(p, event, tr) {
+    if (state.charging) cancelCharge();
+    const ps = state.pressStart;
+    const fresh = !p.roll;
+    state.rotating = null;
+    state.rolling = {
+      id: event.pointerId, cx: tr.x0, cy: tr.y0,
+      ang: Math.atan2(event.clientY - tr.y0, event.clientX - tr.x0),
+    };
+    if (ps) ps.track = null;
+    ensureRoll(p, ps && ps.hit ? ps.hit.local : measurements.get(p.id).center);
+    if (fresh) toast('手指画圈，把夹心卷起来', 1500);
+    refreshUI();
+  }
+
+  function beginKnead(p, hit, depthScale = 1) {
     const m = measurements.get(p.id);
     const minSide = Math.min(m.size.x, m.size.y, m.size.z);
     const local = hit ? hit.local.clone() : m.center.clone();
     const n = hit && hit.normal ? hit.normal.clone().normalize() : new THREE.Vector3(0, 0, 1);
     ensureSoftBody(p);
     const sigma = minSide * 0.22;
+    const onFlow = !!(hit && hit.type === 'core');
+    const onClay = !!(hit && hit.type === 'clay');
+    // a rolled filling is softer still: poking its tip leaves a slow dent
+    const rolled = !!(p.roll && p.roll.target > 0.05);
+    const K = rolled ? 118 : 175;
+    const C = rolled ? 8.4 : 11.5;
+    const maxDepth = minSide * 0.26 * depthScale * (rolled ? 1.18 : 1);
     if (!p.knead) {
       p.knead = {
-        p: local, n, sigma, maxDepth: minSide * 0.26,
-        depth: 0, vel: 0, target: 0, K: 175, C: 11.5,
+        p: local, n, sigma, maxDepth,
+        depth: 0, vel: 0, target: 0, K, C, onFlow, onClay,
       };
     } else {
       p.knead.p.copy(local);
       p.knead.n.copy(n);
       p.knead.sigma = sigma;
-      p.knead.maxDepth = minSide * 0.26;
+      p.knead.maxDepth = maxDepth;
+      p.knead.K = K;
+      p.knead.C = C;
+      p.knead.onFlow = onFlow;
+      p.knead.onClay = onClay;
     }
   }
 
@@ -1311,42 +2179,50 @@ uniform int uTearCount;`)
   function probeHeld(p, rc) {
     p.root.updateWorldMatrix(true, true);
     probeInv.copy(p.root.matrixWorld).invert();
-    let best = null;
-    const shellHits = p.shell.visible ? rc.intersectObject(p.shell, true) : [];
-    for (const h of shellHits) {
-      if (!h.object.isMesh || !h.object.visible) continue;
-      if (p.decorSet && p.decorSet.has(h.object)) continue;
+    // every layer the ray crosses is a candidate: crisp skin, soft clay and
+    // the flowing centre. Holes are only cut in the shader, so a hit inside a
+    // tear (skin) or a parted clay opening is skipped and the ray falls
+    // through to the layer underneath.
+    const cand = [];
+    const collect = (group, layer) => {
+      for (const h of rc.intersectObject(group, true)) {
+        if (!h.object.isMesh || !h.object.visible) continue;
+        cand.push({ h, layer });
+      }
+    };
+    if (p.shell.visible) collect(p.shell, 'shell');
+    if (p.clay && p.clay.visible) collect(p.clay, 'clay');
+    if (p.core && p.core.visible) collect(p.core, 'core');
+    cand.sort((a, b) => a.h.distance - b.h.distance);
+    for (const { h, layer } of cand) {
+      if (layer === 'shell' && p.decorSet && p.decorSet.has(h.object)) continue;
       const local = probeV.copy(h.point).applyMatrix4(probeInv).clone();
-      if (p.tears && p.tears.length && insideTears(p.tears, local)) continue;
+      if (layer === 'shell') {
+        if (p.tears && p.tears.length && insideTears(p.tears, local)) continue;
+      } else if (layer === 'clay') {
+        // parted clay is cut in the shader only: the ray falls through it
+        if (insideClayHoles(p, local)) continue;
+      }
+      // the flowing centre is only visible where it wells out of an opening
+      // (or bulges through one), and it is then the first front face hit
       let nrm;
       if (h.face) {
         probeN.getNormalMatrix(h.object.matrixWorld);
-        nrm = h.face.normal.clone().applyMatrix3(probeN).normalize().transformDirection(probeInv).normalize();
+        const wn = h.face.normal.clone().applyMatrix3(probeN).normalize();
+        // soft layers: a back face means the ray came in through a hole
+        if (layer !== 'shell' && wn.dot(rc.ray.direction) > 0) continue;
+        nrm = wn.transformDirection(probeInv).normalize();
       } else {
-        nrm = rc.ray.direction.clone().negate().transformDirection(probeInv).normalize();
+        nrm = layer === 'shell'
+          ? rc.ray.direction.clone().negate().transformDirection(probeInv).normalize()
+          : new THREE.Vector3(0, 0, 1);
       }
-      best = { type: 'shell', local, normal: nrm, point: h.point.clone(), distance: h.distance };
-      break;
+      return {
+        type: layer === 'core' ? 'core' : layer, layer, local, normal: nrm,
+        point: h.point.clone(), distance: h.distance,
+      };
     }
-    if (p.core.visible) {
-      const coreHits = rc.intersectObject(p.core, true);
-      for (const h of coreHits) {
-        if (!h.object.isMesh) continue;
-        if (best && best.distance <= h.distance) break;
-        const local = probeV.copy(h.point).applyMatrix4(probeInv).clone();
-        let nrm;
-        if (h.face) {
-          probeN.getNormalMatrix(h.object.matrixWorld);
-          nrm = h.face.normal.clone().applyMatrix3(probeN).normalize().transformDirection(probeInv).normalize();
-        } else {
-          nrm = new THREE.Vector3(0, 0, 1);
-        }
-        if (nrm.dot(rc.ray.direction) > 0) nrm.negate();
-        best = { type: 'core', local, normal: nrm, point: h.point.clone(), distance: h.distance };
-        break;
-      }
-    }
-    return best;
+    return null;
   }
 
   function defaultHeldHit(p) {
@@ -1479,12 +2355,20 @@ uniform int uTearCount;`)
       - n.dot(off));
     // keep the swelling local: the filling peeks out of the tear as a soft
     // mound but must never balloon in front of the peel that is still intact
-    const sigma = Math.max(radius * 0.72, 0.01);
-    const amp = gap * 0.34;
+    const sigma = Math.max(radius * 0.8, 0.01);
+    const amp = gap * 0.62;
     if (!p.bulges) p.bulges = [];
-    p.bulges.push({ p: local.clone().addScaledVector(n, -gap), n, sigma, amp, t0: now, e, g });
-    if (p.bulges.length > 14) p.bulges.shift();
-    p.core.visible = true;
+    p.bulges.push({ p: local.clone().addScaledVector(n, -gap), n, sigma, amp, t0: now, e, g, target: 'clay' });
+    while (p.bulges.length > 40) {
+      const old = p.bulges.shift();
+      if (p.clayHoles) for (const q of p.clayHoles) if (q.bulge === old) q.bulge = null;
+    }
+    if (p.clay) {
+      p.clay.visible = true;
+      // crisp flakes left clinging around the fresh break
+      const { t: st, b: sb } = tangentBasis(n);
+      spawnShards(p, local, n, st, sb, radius, gap);
+    }
     p.tearCount = (p.tearCount || 0) + 1;
     p.lastTear = local.clone();
     return T;
@@ -1520,8 +2404,36 @@ uniform int uTearCount;`)
     p.progress = 0;
     p.remaining = 1;
     p.brokenCounted = false;
+    // soft clay + flowing centre: back to the template's pristine hidden state
+    // (the flow keeps its shrunken place inside the clay; never rescale it)
+    if (p.clayRestore) {
+      for (const r of p.clayRestore) r.mesh.material = r.material;
+    }
+    p.clayRestore = null;
+    if (p.clayMats) {
+      for (const m of p.clayMats) m.dispose();
+      p.clayMats = null;
+    }
+    // stuck crisp flakes and oil smears belong to the broken state: remove
+    // them (their geometry copies were restored / disposed with the soft body)
+    for (const grp of [p.shardGroup, p.smearGroup]) {
+      if (!grp) continue;
+      p.root.remove(grp);
+      grp.traverse((o) => {
+        if (o.isMesh && o.geometry) o.geometry.dispose();
+      });
+    }
+    p.shardGroup = null;
+    p.smearGroup = null;
+    p.shardCount = 0;
+    p.smearCount = 0;
+    p.roll = null;
+    p.oil = 0;
+    p.clayUni = null;
+    p.clayHoles = [];
+    p.flowBox = null;
+    if (p.clay) p.clay.visible = false;
     p.core.visible = false;
-    p.core.scale.setScalar(1);
     p.tears = [];
     p.bulges = [];
     p.knead = null;
@@ -1549,6 +2461,7 @@ uniform int uTearCount;`)
     heldHit: null,
     pressStart: null,
     rotating: null,
+    rolling: null,
     binKick: null,
   };
   let toastTimer = 0;
@@ -1585,7 +2498,7 @@ uniform int uTearCount;`)
       el.name.textContent = '货架上的小东西';
       el.en.textContent = 'PICK · HOLD · RELEASE';
       el.spec.textContent = `${PRODUCTS.length} 款脆皮捏捏 · 全部可以捏`;
-      el.note.textContent = '走近货架，对准一样东西，按左键把它拿起来。拿在手里点哪捏哪，壳会从指下的地方裂开；拖住商品可以旋转，把每一面脆皮都捏掉。脆度降到 10% 左右就能丢：按 G / 右键 / 点「丢掉」，站在原地直接把它抛进门口的脆屑回收桶。';
+      el.note.textContent = '走近货架，对准一样东西，按左键把它拿起来。拿在手里点哪捏哪：最外层脆壳从指下碎开，碎壳片会粘在露出来的软泥上，像橡皮泥一样的软泥按住揉深一点就会被揉开，最里面的流心涌出来、越揉越油亮，油滴还会在地上积成油洼。拖住商品可以旋转，把每一面都捏到；脆皮剥光后用手指在软泥上画圈，能把夹心卷成漩涡、卷出泥尖，再戳戳泥尖。脆度降到 10% 左右就能丢：按 G / 右键 / 点「丢掉」，站在原地直接把它抛进门口的脆屑回收桶。';
       el.score.textContent = '—';
       el.cracks.textContent = '—';
       el.combo.textContent = '×0';
@@ -1619,7 +2532,10 @@ uniform int uTearCount;`)
     if (state.charging) {
       const t = clamp((nowMs() - state.chargingStart) / CHARGE_MS, 0, 1);
       if (state.charging.kind === 'knead') {
-        el.hint.textContent = '按住揉软心 · 拖动可旋转';
+        const kh = state.charging.hit;
+        el.hint.textContent = kh && kh.type === 'core'
+          ? '按住揉流心 · 越揉越流油 · 拖动可旋转'
+          : '按住揉软泥 · 揉深一点流心就涌出来';
       } else if (t >= CRIT_FROM && t <= CRIT_TO) {
         el.hint.textContent = '就是现在 · 松手会脆响！';
       } else if (t < CRIT_FROM) {
@@ -1634,9 +2550,21 @@ uniform int uTearCount;`)
       if (state.aimBin) {
         el.hint.textContent = touch ? '按「丢掉」 · 投进脆屑回收桶' : '左键 · 丢进脆屑回收桶';
       } else if (held.state === 'broken') {
-        el.hint.textContent = touch
-          ? '拖商品旋转 · 点住软心揉 · 按「丢掉」扔进回收桶'
-          : '按住揉软心 · 拖动旋转 · G / 右键 直接扔进回收桶';
+        const peeled = !held.shell.visible;
+        const rolled = !!(held.roll && held.roll.target >= 0.999);
+        if (peeled && rolled) {
+          el.hint.textContent = touch
+            ? '戳戳刚卷起来的泥尖 · 按「丢掉」扔进回收桶'
+            : '戳戳刚卷起来的泥尖 · 按住戳 · G / 右键 扔进回收桶';
+        } else if (peeled) {
+          el.hint.textContent = touch
+            ? '手指画圈，把夹心卷起来 · 按住揉 · 按「丢掉」丢'
+            : '手指画圈，把夹心卷起来 · 直线拖动旋转 · G / 右键 丢掉';
+        } else {
+          el.hint.textContent = touch
+            ? '拖商品旋转 · 按住揉软泥或流心 · 按「丢掉」扔进回收桶'
+            : '按住揉软泥 · 揉开见流心 · 拖动旋转 · G / 右键 扔进回收桶';
+        }
       } else {
         el.hint.textContent = touch
           ? '点住脆皮按住 · 松手开脆 · 拖商品旋转'
@@ -1854,6 +2782,7 @@ uniform int uTearCount;`)
     resetHeldTransform(p);
     p.root.updateWorldMatrix(true, true);
     ensureTearUniforms(p);
+    if (p.clayUni) p.clayUni.uClayInv.value.copy(p.root.matrixWorld).invert();
     state.hovered = null;
     state.charging = null;
     state.heldHit = null;
@@ -1880,6 +2809,9 @@ uniform int uTearCount;`)
       return false;
     }
     state.charging = null;
+    state.rolling = null;
+    state.rotating = null;
+    state.pressStart = null;
     setChargeVisible(false);
     p.rebound = null;
     p.breakAnim = null;
@@ -1892,6 +2824,7 @@ uniform int uTearCount;`)
       applySoftField(p, nowMs());
       p.tearUni.uTearInv.value.copy(p.root.matrixWorld).invert();
     }
+    if (p.clayUni) p.clayUni.uClayInv.value.copy(p.root.matrixWorld).invert();
     p.mode = 'shelf';
     state.held = null;
     state.hovered = null;
@@ -1921,6 +2854,9 @@ uniform int uTearCount;`)
       return false;
     }
     state.charging = null;
+    state.rolling = null;
+    state.rotating = null;
+    state.pressStart = null;
     setChargeVisible(false);
     const { wp, wq } = detachToWorld(p);
     p.rebound = null;
@@ -2103,18 +3039,42 @@ uniform int uTearCount;`)
     const fxDef = SQUISH_FX[d.id] || FALLBACK_FX;
 
     if (ch.kind === 'knead') {
-      // Pressing the exposed filling: the dent itself is driven live while the
-      // button is held; letting go splashes a few drops as the jelly wobbles back.
+      // Kneading the soft layer. Clay gives like plasticine (a dent, and a
+      // parted opening with the flow showing through once pressed deep
+      // enough); the exposed flowing centre splashes a few drops as the
+      // jelly wobbles back.
       if (t > 0.02) {
-        playSquish(fxDef.kind, 0.8 + t * 0.3);
-        vibrate(18);
+        const onFlow = !!(ch.hit && ch.hit.type === 'core');
+        const opened = !!ch.opened;
+        playSquish(fxDef.kind, onFlow || opened ? 0.8 + t * 0.3 : 0.56 + t * 0.26);
+        vibrate(onFlow ? 18 : 12);
         state.brokenSquish = (state.brokenSquish || 0) + 1;
         const m = measurements.get(p.id);
         const local = ch.hit ? ch.hit.local.clone() : m.center.clone();
         if (!ch.hit) local.y -= m.size.y * 0.26;
         p.root.updateWorldMatrix(true, true);
-        spawnLiquid(p, p.root.localToWorld(local), 6, 'knead');
-        if (p.state === 'broken') {
+        if (onFlow || opened) {
+          const at = local.clone();
+          if (ch.hit && ch.hit.normal) at.addScaledVector(ch.hit.normal, 0.006);
+          spawnLiquid(p, p.root.localToWorld(at), onFlow ? 6 + Math.round(t * 3) : 3, 'knead');
+          // the more the filling is worked, the oilier and glossier it gets:
+          // thick oil drops squeeze out, and oil smears spread over the clay
+          addOil(p, (onFlow ? 0.11 : 0.06) + 0.05 * t);
+          if (onFlow) {
+            spawnLiquid(p, p.root.localToWorld(at.clone().addScaledVector(ch.hit.normal, 0.004)), 2 + Math.round(t * 2), 'oil');
+            // oil smears spread on the clay right around the opening being pressed
+            let hNear = null, hBest = Infinity;
+            for (const h of p.clayHoles || []) {
+              const d = h.p.distanceTo(local);
+              if (d < hBest) { hBest = d; hNear = h; }
+            }
+            if (hNear) smearAround(p, hNear.p, hNear.n, hNear.r, 1 + (Math.random() < 0.5 ? 1 : 0));
+          } else if (ch.opened && p.clayHoles && p.clayHoles.length) {
+            const h = p.clayHoles[p.clayHoles.length - 1];
+            smearAround(p, h.p, h.n, h.r, 1);
+          }
+        }
+        if (p.state === 'broken' && (onFlow || opened)) {
           p.leakUntil = Math.max(p.leakUntil || 0, now + 700);
           p.leakNext = Math.min(p.leakNext || Infinity, now + 50);
         }
@@ -2202,7 +3162,7 @@ uniform int uTearCount;`)
       updateCounters();
       toast(
         peeled
-          ? `${crit ? '咔——！' : '啪！'} ${d.name}脆皮剥光了 · 只剩${fx.label}软心，按住揉或丢掉`
+          ? `${crit ? '咔——！' : '啪！'} ${d.name}脆皮剥光了 · 软泥裹着${fx.label}流心，手指画圈把夹心卷起来，或按住揉开 / 丢掉`
           : `脆度见底（${Math.ceil(p.crisp)}%）· 可以丢了：G / 右键 / 点「丢掉」直接扔进回收桶`,
         2800,
       );
@@ -2210,7 +3170,7 @@ uniform int uTearCount;`)
       // last sliver of skin after it was already discardable
       spawnCrumbs(worldPoint, 22, d.cat, chipPalette, { normal: worldNormal, spread: radius * 0.9, energy: 1.4, sizeMul: 1.3 });
       playCrunch(1.1, true, d.cat);
-      toast(`${d.name}脆皮剥光了 · 只剩软心`, 2000);
+      toast(`${d.name}脆皮剥光了 · 软泥裹着${fxDef.label}流心，画圈把夹心卷起来`, 2200);
     } else {
       const strength = (crit ? 1.15 : 0.78 + t * 0.25) * (0.9 + 0.1 * Math.min(3, state.combo));
       playCrunch(strength, crit, d.cat);
@@ -2255,13 +3215,22 @@ uniform int uTearCount;`)
       event.preventDefault();
       state.heldHit = hit;
       state.pointerDrag = event.pointerId;
+      const sx = Number.isFinite(event.clientX) ? event.clientX : 0;
+      const sy = Number.isFinite(event.clientY) ? event.clientY : 0;
       state.pressStart = {
         id: event.pointerId,
-        x: Number.isFinite(event.clientX) ? event.clientX : 0,
-        y: Number.isFinite(event.clientY) ? event.clientY : 0,
+        x: sx, y: sy,
+        hit,
+        // with the crisp shell peeled away, circling the soft body rolls the
+        // filling instead of turning the product in the hand
+        track: {
+          canRoll: !state.held.shell.visible && (hit.type === 'clay' || hit.type === 'core'),
+          x0: sx, y0: sy, px: sx, py: sy, lpx: sx, lpy: sy, turn: 0, hasDir: false, maxR: 0,
+        },
       };
       state.rotating = null;
-      const kind = hit.type === 'core' ? 'knead' : 'crack';
+      state.rolling = null;
+      const kind = hit.type === 'core' || hit.type === 'clay' ? 'knead' : 'crack';
       beginCharge(state.held, kind, hit);
       return;
     }
@@ -2282,17 +3251,58 @@ uniform int uTearCount;`)
 
   /* Dragging a held product spins it (full yaw, ±90° pitch) so every side of
      the shell can be reached; the press that started on the product is
-     cancelled as soon as the pointer travels past a small dead-zone. */
+     cancelled as soon as the pointer travels past a small dead-zone.
+     With the crisp shell peeled away, a circling stroke on the soft body
+     instead rolls its filling (「手指画圈，把夹心卷起来」), while a straight
+     drag still turns the product. */
   function onWindowPointerMove(event) {
     const p = state.held;
     if (!p || state.pointerDrag === null || event.pointerId !== state.pointerDrag) return;
+    if (state.rolling && state.rolling.id === event.pointerId) {
+      const r = state.rolling;
+      const ang = Math.atan2(event.clientY - r.cy, event.clientX - r.cx);
+      const da = wrapAngle(ang - r.ang);
+      r.ang = ang;
+      const rad = Math.hypot(event.clientX - r.cx, event.clientY - r.cy);
+      // fast strokes (or coalesced pointer events) jump far: cap the step
+      // instead of dropping it so every circle still winds the roll forward
+      if (rad < 190) rollAdvance(p, clamp(Math.abs(da), 0, 0.45), event);
+      if (event.cancelable) event.preventDefault();
+      return;
+    }
     if (!state.rotating && state.pressStart && state.pressStart.id === event.pointerId) {
-      const dx = event.clientX - state.pressStart.x;
-      const dy = event.clientY - state.pressStart.y;
-      if (Math.hypot(dx, dy) > 7) {
-        if (state.charging) cancelCharge();
-        state.rotating = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        state.heldHit = null;
+      const ps = state.pressStart;
+      const tr = ps.track;
+      if (tr) {
+        const x = event.clientX, y = event.clientY;
+        const sdx = x - tr.px, sdy = y - tr.py;
+        if (Math.hypot(sdx, sdy) > 0.4) {
+          if (tr.hasDir) tr.turn += wrapAngle(Math.atan2(sdy, sdx) - Math.atan2(tr.py - tr.lpy, tr.px - tr.lpx));
+          tr.lpx = tr.px; tr.lpy = tr.py; tr.px = x; tr.py = y; tr.hasDir = true;
+        }
+        const moved = Math.hypot(x - tr.x0, y - tr.y0);
+        tr.maxR = Math.max(tr.maxR, moved);
+        const turn = Math.abs(tr.turn);
+        if (tr.canRoll) {
+          if ((turn > 0.6 && tr.maxR < 150) || (moved > 46 && turn > 0.3)) {
+            startRoll(p, event, tr);
+            return;
+          }
+          if (moved > 14 && turn < 0.12) {
+            if (state.charging) cancelCharge();
+            state.rotating = { id: event.pointerId, x, y };
+            state.heldHit = null;
+            ps.track = null;
+            return;
+          }
+          return; // still deciding between rolling and turning
+        }
+        if (moved > 7) {
+          if (state.charging) cancelCharge();
+          state.rotating = { id: event.pointerId, x, y };
+          state.heldHit = null;
+          ps.track = null;
+        }
       }
     }
     if (state.rotating && state.rotating.id === event.pointerId) {
@@ -2308,7 +3318,19 @@ uniform int uTearCount;`)
     }
   }
 
+  function endRoll(p) {
+    state.rolling = null;
+    if (p && p.knead) p.knead.target = 0;
+  }
+
   function onPointerUp(event) {
+    if (state.rolling && state.rolling.id === event.pointerId) {
+      endRoll(state.held);
+      state.pressStart = null;
+      state.pointerDrag = null;
+      refreshUI();
+      return;
+    }
     if (state.rotating && state.rotating.id === event.pointerId) {
       state.rotating = null;
       state.pressStart = null;
@@ -2326,6 +3348,12 @@ uniform int uTearCount;`)
   }
 
   function onPointerCancel(event) {
+    if (state.rolling && state.rolling.id === event.pointerId) {
+      endRoll(state.held);
+      state.pressStart = null;
+      state.pointerDrag = null;
+      return;
+    }
     if (state.rotating && state.rotating.id === event.pointerId) {
       state.rotating = null;
       state.pressStart = null;
@@ -2389,7 +3417,7 @@ uniform int uTearCount;`)
       state.pressStart = null;
       state.rotating = null;
       const hit = state.heldHit || defaultHeldHit(state.held);
-      beginCharge(state.held, hit.type === 'core' ? 'knead' : 'crack', hit);
+      beginCharge(state.held, hit.type === 'core' || hit.type === 'clay' ? 'knead' : 'crack', hit);
     });
     el.primary.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -2436,6 +3464,26 @@ uniform int uTearCount;`)
       const sq = squeezeFor(p, t, state.charging.kind, now);
       if (state.charging.kind === 'knead' && p.knead) {
         p.knead.target = (t * (2 - t)) * p.knead.maxDepth;
+        // thumbing the matte clay deep enough parts it: the opening grows
+        // with the press and the flowing centre wells up through it
+        if (p.knead.onClay && t > CLAY_OPEN_FROM) {
+          const ch = state.charging;
+          if (!ch.lastOpenAt || now - ch.lastOpenAt > 66) {
+            ch.lastOpenAt = now;
+            const k = clamp((t - CLAY_OPEN_FROM) / (1 - CLAY_OPEN_FROM), 0, 1);
+            const grow = k * (2 - k);
+            const res = addClayOpening(p, p.knead.p, p.knead.n, 0.3 + 0.22 * grow, now);
+            if (res && res.grew && !ch.opened) {
+              ch.opened = true;
+              playSquish((SQUISH_FX[p.def.id] || FALLBACK_FX).kind, 0.72);
+              vibrate(14);
+              p.root.updateWorldMatrix(true, true);
+              const wp = p.root.localToWorld(p.knead.p.clone().addScaledVector(p.knead.n, res.hole.r * 0.1));
+              spawnLiquid(p, wp, 4, 'knead');
+              toast(`${p.def.name}的软泥被揉开了 · ${(SQUISH_FX[p.def.id] || FALLBACK_FX).label}流心涌出来`, 1500);
+            }
+          }
+        }
       }
       p.root.scale.set(s * (1 + sq.xz), s * (1 - sq.y), s * (1 + sq.xz));
       p.root.quaternion.copy(HELD_QUAT).multiply(heldOrientation(
@@ -2519,6 +3567,7 @@ uniform int uTearCount;`)
   function update(dt, now = performance.now()) {
     updateCrumbs(dt);
     updateLiquids(dt);
+    updatePuddles(dt);
     updateLeaks(now);
     updateTosses(now);
     updateCharging(now);
@@ -2545,11 +3594,12 @@ uniform int uTearCount;`)
     }
     snapCombo(now);
 
-    // Keep the shader's world->product matrix in step with the held pose.
+    // Keep the shader's world->product matrices in step with the held pose.
     const heldNow = state.held;
-    if (heldNow && heldNow.tearUni) {
+    if (heldNow && (heldNow.tearUni || heldNow.clayUni)) {
       heldNow.root.updateWorldMatrix(true, true);
-      heldNow.tearUni.uTearInv.value.copy(heldNow.root.matrixWorld).invert();
+      if (heldNow.tearUni) heldNow.tearUni.uTearInv.value.copy(heldNow.root.matrixWorld).invert();
+      if (heldNow.clayUni) heldNow.clayUni.uClayInv.value.copy(heldNow.root.matrixWorld).invert();
     }
 
     // aim at most ~20Hz to keep the frame budget for the rainy street
@@ -2583,6 +3633,10 @@ uniform int uTearCount;`)
 
   function onLeaveWalk() {
     state.charging = null;
+    state.rolling = null;
+    state.rotating = null;
+    state.pressStart = null;
+    state.pointerDrag = null;
     state.hovered = null;
     state.aimBin = false;
     setChargeVisible(false);
@@ -2650,11 +3704,25 @@ uniform int uTearCount;`)
         tears: p && p.tears ? p.tears.length : 0,
         tearCentres: p && p.tears ? p.tears.map((t) => [+t.p.x.toFixed(3), +t.p.y.toFixed(3), +t.p.z.toFixed(3), +t.r.toFixed(3)]) : [],
         kneadDepth: p && p.knead ? +p.knead.depth.toFixed(4) : 0,
+        kneadLayer: p && p.knead ? (p.knead.onFlow ? 'flow' : p.knead.onClay ? 'clay' : null) : null,
+        clayVisible: p ? !!(p.clay && p.clay.visible) : false,
+        flowVisible: p ? !!(p.core && p.core.visible) : false,
+        clayHoles: p && p.clayHoles ? p.clayHoles.length : 0,
+        clayCentres: p && p.clayHoles ? p.clayHoles.map((t) => [+t.p.x.toFixed(3), +t.p.y.toFixed(3), +t.p.z.toFixed(3), +t.r.toFixed(4)]) : [],
         heldHit: state.heldHit ? { type: state.heldHit.type, local: state.heldHit.local.toArray().map((v) => +v.toFixed(3)) } : null,
         combo: state.combo,
         counts: { shelf: placements.filter((p) => p.mode === 'shelf').length },
         liquidCount: liquidPool.filter((c) => c.mesh.visible).length,
         liquidTotal,
+        rolling: !!state.rolling,
+        oil: p ? +(p.oil || 0).toFixed(3) : 0,
+        smears: p && p.smearCount ? p.smearCount : 0,
+        shards: p && p.shardCount ? p.shardCount : 0,
+        roll: p && p.roll
+          ? { target: +p.roll.target.toFixed(3), amt: +p.roll.amt.toFixed(3), seams: p.roll.seams, axis: p.roll.a.toArray().map((v) => +v.toFixed(2)) }
+          : null,
+        puddles: puddlePool.filter((q) => q.mesh.visible).length,
+        puddleTotal,
         win: window === window.top,
       };
     },
@@ -2664,11 +3732,65 @@ uniform int uTearCount;`)
         x: +p.homePos.x.toFixed(3), y: +p.homePos.y.toFixed(3), z: +p.homePos.z.toFixed(3),
         state: p.mode, crisp: p.crisp, hits: p.hits, itemState: p.state,
         openedArea: +(p.openedArea || 0).toFixed(3), tears: p.tears ? p.tears.length : 0,
+        clayHoles: p.clayHoles ? p.clayHoles.length : 0,
+        shards: p.shardCount || 0, smears: p.smearCount || 0,
+        oil: +(p.oil || 0).toFixed(2), roll: p.roll ? +p.roll.target.toFixed(2) : 0,
       }));
     },
     pickUp,
     putBack,
     toss,
+    // QA: where a product-local point of a placement currently sits on screen
+    screenOf: (index, local) => {
+      const p = placements[index];
+      if (!p) return null;
+      p.root.updateWorldMatrix(true, true);
+      const v = new THREE.Vector3(local[0], local[1], local[2]).applyMatrix4(p.root.matrixWorld).project(camera);
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: +(rect.left + (v.x * 0.5 + 0.5) * rect.width).toFixed(1),
+        y: +(rect.top + (-v.y * 0.5 + 0.5) * rect.height).toFixed(1),
+        z: +v.z.toFixed(4),
+      };
+    },
+    // QA: part the clay at up to `count` spread-out spots (as deep kneading does)
+    openClay: (index, count = 1) => {
+      const p = placements[index];
+      if (!p || !p.clay) return 0;
+      ensureSoftBody(p);
+      ensureClayUniforms(p);
+      p.root.updateWorldMatrix(true, true);
+      p.clay.visible = true;
+      p.core.visible = true;
+      const m = measurements.get(p.id);
+      const now = nowMs();
+      const rc = new THREE.Raycaster();
+      const inv = new THREE.Matrix4().copy(p.root.matrixWorld).invert();
+      const centreW = m.center.clone().applyMatrix4(p.root.matrixWorld);
+      const dirW = new THREE.Vector3();
+      const dirL = new THREE.Vector3();
+      const span = Math.max(m.size.x, m.size.y, m.size.z);
+      let made = 0;
+      for (let i = 0; i < count * 9 && made < count; i++) {
+        const a = i * 2.399963 + p.index * 0.71 + p.hits * 0.37;
+        const zc = 1 - 2 * (((i * 0.6180339 + p.index * 0.37 + p.hits * 0.11 + 0.2) % 1));
+        const rr = Math.sqrt(Math.max(0, 1 - zc * zc));
+        dirL.set(rr * Math.cos(a), zc, rr * Math.sin(a));
+        dirW.copy(dirL).transformDirection(p.root.matrixWorld).normalize();
+        rc.set(centreW.clone().addScaledVector(dirW, span * 2), dirW.clone().negate());
+        rc.far = span * 2;
+        const hits = rc.intersectObject(p.clay, true);
+        if (!hits.length) continue;
+        const local = hits[0].point.clone().applyMatrix4(inv);
+        if (insideClayHoles(p, local)) continue;
+        const n = dirL.clone().normalize();
+        const res = addClayOpening(p, local, n, 0.52, now);
+        if (res && res.fresh) made++;
+      }
+      applySoftField(p, now);
+      refreshUI();
+      return made;
+    },
     place: (index) => {
       const p = placements[index];
       if (!p || p.mode !== 'shelf' || state.held) return false;

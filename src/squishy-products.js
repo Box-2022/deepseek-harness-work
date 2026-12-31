@@ -2570,6 +2570,206 @@ function enrichCore(core, def) {
   return core;
 }
 
+/* --------------------------------------------------------------------------
+   Three-layer interior — crisp shell (untouched builders above), a matte
+   hand-pressed soft-clay layer right under it, and the product's own glossy
+   flowing filling innermost.  `core` from the builders is shrunk into the
+   flowing centre; the clay is generated here as a lumpy plasticine mass that
+   fills the space under the shell.
+   -------------------------------------------------------------------------- */
+
+function hashId(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/* A sphere with soft hand-pressed lumps and dents (deterministic per seed). */
+function lumpyGeo(seed, segW = 44, segH = 28) {
+  const g = new THREE.SphereGeometry(1, segW, segH);
+  const pos = g.getAttribute('position');
+  let s = (seed >>> 0) || 1;
+  const rnd = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  const a1 = rnd() * TAU, a2 = rnd() * TAU, a3 = rnd() * TAU;
+  const f1 = 1.7 + rnd() * 0.9, f2 = 2.6 + rnd() * 1.0, f3 = 4.0 + rnd() * 1.3;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const d = 1
+      + 0.105 * Math.sin(v.x * f1 * 2.1 + a1) * Math.cos(v.y * f2 * 2.0 + a2)
+      + 0.075 * Math.sin(v.y * f3 * 1.9 + a3) * Math.cos(v.z * f1 * 2.1 + a1)
+      + 0.055 * Math.sin(v.z * f2 * 2.0 + a2) * Math.cos(v.x * f3 * 1.8 + a3);
+    pos.setXYZ(i, v.x * d, v.y * d, v.z * d);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/* Matte plasticine skin: no glaze, soft sheen, kneaded-grain relief. */
+function clayMaterial(def, baseHex) {
+  const c = new THREE.Color(baseHex);
+  const hsl = {};
+  c.getHSL(hsl);
+  const clay = new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 0.86), Math.min(0.82, hsl.l * 0.95 + 0.055));
+  const sheen = new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 0.55), 0.93);
+  const baked = ['toast', 'croissant', 'waffle', 'cupcake', 'onigiri', 'sandwich', 'eggtart', 'takoyaki', 'donut', 'pudding'].includes(def.id);
+  const grain = baked ? 'crumb' : 'fuzz';
+  return paint('#' + clay.getHexString(), {
+    rough: 0.82,
+    clearcoat: 0.03,
+    clearcoatRoughness: 0.55,
+    envMapIntensity: 0.74,
+    map: detailTex(grain, true),
+    bumpMap: detailTex(grain),
+    bumpScale: 0.0072 * BUMP_GAIN,
+    roughnessMap: detailTex('fuzz'),
+    sheen: 0.42,
+    sheenColor: '#' + sheen.getHexString(),
+    sheenRoughness: 0.92,
+  });
+}
+
+function addClayAndFlow(root, box, core, def) {
+  root.updateMatrixWorld(true);
+  const cBox = new THREE.Box3().setFromObject(core);
+  const cc = cBox.getCenter(new THREE.Vector3());
+  const cs = cBox.getSize(new THREE.Vector3());
+  // Three nested layers: crisp shell (unchanged) → matte soft clay hugging
+  // the inside of the shell → the product's own filling shrunk into a flowing
+  // core. The clay must stay hidden inside the shell until a tear opens, yet
+  // sit close enough behind it that torn skin reveals clay, never a gap.
+  const ss = box.getSize(new THREE.Vector3());
+  const sc = box.getCenter(new THREE.Vector3());
+  const k = 0.68; // how far the product's filling shrinks into the flow core
+  const maxDim = Math.max(ss.x, ss.y, ss.z);
+  const AX = ['x', 'y', 'z'];
+  // Allowed room for the clay, as offsets from the shell box centre. A box
+  // does not see dimples, waists or a hollow underside, so the six axis
+  // rays probe the real skin first (gaps in an open shell fall back to the box).
+  const loA = new THREE.Vector3(0.004 - ss.x * 0.5, 0.004 - ss.y * 0.5, 0.004 - ss.z * 0.5);
+  const hiA = new THREE.Vector3(ss.x * 0.5 - 0.004, ss.y * 0.5 - 0.004, ss.z * 0.5 - 0.004);
+  const big = [];
+  let rc = null;
+  const L = maxDim * 1.6;
+  const outer = root.getObjectByName('squishy_shell');
+  if (outer) {
+    outer.updateMatrixWorld(true);
+    const tb = new THREE.Box3(), ts = new THREE.Vector3();
+    outer.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      tb.setFromObject(o).getSize(ts);
+      if (ts.length() >= maxDim * 0.4) big.push(o); // skip stems, leaves, crumbs
+    });
+  }
+  const probeShell = (from, dir) => {
+    if (!rc || !big.length) return Infinity;
+    rc.ray.origin.copy(from).addScaledVector(dir, L);
+    rc.ray.direction.copy(dir).negate();
+    rc.near = 0;
+    rc.far = L * 1.7;
+    let far = Infinity;
+    for (const h of rc.intersectObjects(big, false)) {
+      const dist = L - h.distance;
+      if (dist > 0.005) { far = dist; break; }
+    }
+    return far;
+  };
+  if (outer) rc = new THREE.Raycaster();
+  const axisDir = new THREE.Vector3();
+  if (rc) {
+    for (let a = 0; a < 3; a++) {
+      axisDir.set(0, 0, 0).setComponent(a, 1);
+      const up = probeShell(sc, axisDir);
+      const dn = probeShell(sc, axisDir.clone().negate());
+      if (isFinite(up)) hiA[AX[a]] = Math.min(hiA[AX[a]], up - 0.004);
+      if (isFinite(dn)) loA[AX[a]] = Math.max(loA[AX[a]], -(dn - 0.004));
+    }
+  }
+  const roomX = hiA.x - loA.x, roomY = hiA.y - loA.y, roomZ = hiA.z - loA.z;
+  const half = new THREE.Vector3(
+    Math.max(0.008, Math.min(cs.x * 0.6, roomX * 0.42)),
+    Math.max(0.008, Math.min(cs.y * 0.6, roomY * 0.42)),
+    Math.max(0.008, Math.min(cs.z * 0.6, roomZ * 0.42)),
+  );
+  const cl = new THREE.Vector3();
+  const flowC = new THREE.Vector3();
+  const flowS = new THREE.Vector3(k, k, k);
+  // place the clay as close to the filling as the measured room allows, and
+  // slide (and if need be gently squeeze) the filling with it so the flow
+  // never pokes out of the clay
+  const layout = () => {
+    for (let a = 0; a < 3; a++) {
+      const name = AX[a];
+      const e = 1.08 * half[name] + 0.0045 * ss[name] + 0.0012;
+      const lo = sc[name] + loA[name] + e, hi = sc[name] + hiA[name] - e;
+      cl[name] = lo <= hi ? Math.min(hi, Math.max(lo, cc[name])) : sc[name] + (loA[name] + hiA[name]) * 0.5;
+    }
+    for (let a = 0; a < 3; a++) {
+      const name = AX[a];
+      // the lumpy surface can dip ~10% below the ellipsoid radius locally;
+      // a clay flatter than the full flow squeezes the flow on that axis
+      flowS[name] = Math.min(k, (0.88 * half[name]) / Math.max(1e-5, cs[name] * 0.5));
+      const room = Math.max(0, 0.9 * half[name] - flowS[name] * cs[name] * 0.5);
+      flowC[name] = Math.min(cl[name] + room, Math.max(cl[name] - room, cc[name]));
+    }
+  };
+  layout();
+  // Shrink the clay until its lumpy envelope (~1.08x) also fits the rounded
+  // shell along the 18 diagonal directions (a box-shaped ellipsoid would not).
+  if (rc && big.length) {
+    const dirs = [];
+    for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+      if ((x ? 1 : 0) + (y ? 1 : 0) + (z ? 1 : 0) > 1) dirs.push(new THREE.Vector3(x, y, z).normalize());
+    }
+    for (let pass = 0; pass < 4; pass++) {
+      let f = 1;
+      for (const dir of dirs) {
+        const R = probeShell(cl, dir);
+        if (!isFinite(R) || R < maxDim * 0.3) continue;
+        const ur = 1 / Math.sqrt((dir.x / half.x) ** 2 + (dir.y / half.y) ** 2 + (dir.z / half.z) ** 2);
+        const need = 1.08 * ur + 0.0025;
+        if (need > R) f = Math.min(f, Math.max(0.7, (R - 0.0025) / (1.08 * ur)));
+      }
+      if (f >= 0.994) break;
+      half.multiplyScalar(f);
+      layout();
+    }
+  }
+  let baseHex = '#f1c27c';
+  core.traverse((o) => {
+    if (o.isMesh && o.material && o.material.color) baseHex = '#' + o.material.color.getHexString();
+  });
+  // shrink the product's own filling into the innermost flowing core
+  core.scale.copy(flowS);
+  core.position.set(flowC.x - flowS.x * cc.x, flowC.y - flowS.y * cc.y, flowC.z - flowS.z * cc.z);
+  const clay = new THREE.Group();
+  clay.name = 'squishy_clay';
+  clay.visible = false;
+  const mat = clayMaterial(def, baseHex);
+  const base = hashId(def.id + '-clay');
+  put(clay, lumpyGeo(base), mat, [cl.x, cl.y, cl.z], [half.x, half.y, half.z]);
+  const rnd = seededRandom({ id: def.id + '-lumps' });
+  for (let i = 0; i < 6; i++) {
+    const a = rnd() * TAU;
+    const ph = Math.acos(rnd() * 2 - 1);
+    const dir = new THREE.Vector3(Math.sin(ph) * Math.cos(a), Math.cos(ph), Math.sin(ph) * Math.sin(a));
+    // (reach + 1.03 * size) stays below 1.0 so a lump never leaves the base lump's envelope
+    const reach = 0.24 + rnd() * 0.2;
+    const size = 0.34 + rnd() * 0.14;
+    put(clay, lumpyGeo((base + 7919 * (i + 1)) >>> 0), mat,
+      [cl.x + dir.x * half.x * reach, cl.y + dir.y * half.y * reach, cl.z + dir.z * half.z * reach],
+      [half.x * size, half.y * size, half.z * size]);
+  }
+  root.add(clay);
+  return clay;
+}
+
 export function buildSquishyTemplate(def) {
   const builder = BUILDERS[def.id];
   if (!builder) throw new Error(`No squishy builder for ${def.id}`);
@@ -2589,6 +2789,9 @@ export function buildSquishyTemplate(def) {
   // Measure the enriched filling so the tear is fitted to its final silhouette.
   const rupture = buildRuptureLayer(outer, root, box, def, core);
   root.add(rupture.rupture);
+  // three layers inside the crisp shell: clay (matte) wraps the flowing centre
+  const clay = addClayAndFlow(root, box, core, def);
+  clay.visible = false;
   core.visible = false;
   root.userData.defId = def.id;
   root.userData.fractureCentre = rupture.centre.clone();
